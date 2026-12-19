@@ -37,6 +37,11 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -Pversion.name=ci-${{ github.run_number }}-${GITHUB_SHA::7}
 
+      - name: Show module metadata
+        run: |
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          for f in module.prop scope.list java_init.list; do echo "== $f"; unzip -p "$apk" "META-INF/xposed/$f"; done
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
