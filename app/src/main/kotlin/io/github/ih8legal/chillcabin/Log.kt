@@ -13,6 +13,11 @@ object Log {
         module?.log(AndroidLog.INFO, TAG, msg)
     }
 
+    fun d(msg: String) {
+        AndroidLog.d(TAG, msg)
+        module?.log(AndroidLog.DEBUG, TAG, msg)
+    }
+
     fun w(msg: String, t: Throwable? = null) {
         if (t != null) {
             AndroidLog.w(TAG, msg, t)

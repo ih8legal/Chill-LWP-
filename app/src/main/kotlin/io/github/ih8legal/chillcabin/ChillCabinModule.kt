@@ -1,18 +1,51 @@
 package io.github.ih8legal.chillcabin
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
+import io.github.ih8legal.chillcabin.hooks.DexApks
+import io.github.ih8legal.chillcabin.hooks.Once
+import io.github.ih8legal.chillcabin.hooks.SceneHooks
+import io.github.ih8legal.chillcabin.resolve.ResolvedTargets
+import io.github.ih8legal.chillcabin.resolve.Resolver
+import io.github.ih8legal.chillcabin.resolve.ResolverCache
 import io.github.libxposed.api.XposedInterface
+import io.github.libxposed.api.XposedInterface.HookHandle
 import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam
+import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
+import java.io.File
+import java.util.zip.ZipFile
+import kotlin.concurrent.thread
+
+private const val SAVED_LOADER = "loader"
+private const val SAVED_RENDERERS = "renderers"
+private const val SAVED_SCENES = "scenes"
 
 /**
  * Entry point. Runs inside Chill Live Wallpaper. Hooks are installed from `Application.attach`,
  * right after it returns, when the app's own class loader and context exist.
+ *
+ * One install path ([install]) serves the first start and a hot reload (libxposed API 102). The
+ * DexKit search runs on a background thread so a cache miss never blocks the app's main thread;
+ * the hooks cope with arriving late (GL objects are created lazily, the scene id falls back to the
+ * app's pref).
  */
 class ChillCabinModule : XposedModule() {
     private var processName: String = ""
+
+    /** The app's class loader, kept so a hot reload can install again without a new Application. */
+    @Volatile private var appLoader: ClassLoader? = null
+
+    @Volatile private var installInProgress = false
+
+    /** Resolve once per process (module load), even if two callers race. */
+    private val targetsOnce = Once<ResolvedTargets>()
+
+    /** Resolved targets, for other feature installers (the Effects screen row, Task 9). Null until resolved. */
+    val targets: ResolvedTargets? get() = targetsOnce.valueOrNull
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         module = this
@@ -26,28 +59,161 @@ class ChillCabinModule : XposedModule() {
         ) {
             return
         }
+        appLoader = param.classLoader
         try {
             val attach = Application::class.java.getDeclaredMethod("attach", Context::class.java)
             attach.isAccessible = true
-            val classLoader = param.classLoader
-            var installed = false
+            val bootstrap = Bootstrap(this, param.classLoader)
             hook(attach)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val result = chain.proceed()
-                    val app = chain.thisObject as? Application
-                    if (app != null && !installed) {
-                        installed = true
-                        install(app, classLoader)
-                    }
-                    result
-                }
+                .intercept { chain -> bootstrap.intercept(chain) }
         } catch (t: Throwable) {
             Log.w("bootstrap hook installation failed", t)
         }
     }
 
-    private fun install(app: Application, cl: ClassLoader) {
-        Log.i("ChillCabin loaded ${BuildConfig.VERSION_NAME}")
+    private class Bootstrap(private val module: ChillCabinModule, private val classLoader: ClassLoader) {
+        @Volatile private var installed = false
+
+        fun intercept(chain: XposedInterface.Chain): Any? {
+            val result = chain.proceed()
+            if (installed) return result
+            synchronized(this) {
+                if (installed) return result
+                installed = true
+            }
+            (chain.thisObject as? Application)?.let { module.install(it, classLoader, null) }
+            return result
+        }
+    }
+
+    /**
+     * Before the framework swaps in a newer build. Saves only what the app alone can recreate: its
+     * class loader, the live renderer objects and the landscape -> scene id map (app objects and
+     * boxed Ints, never module classes). A false return leaves the old code running.
+     */
+    override fun onHotReloading(param: HotReloadingParam): Boolean {
+        val loader = appLoader
+        if (installInProgress || loader == null) {
+            Log.w("hot reload rejected: installing=$installInProgress loader=${loader != null}")
+            return false
+        }
+        val renderers = ArrayList<Any>(SceneHooks.liveRenderers())
+        val scenes = HashMap<Any, Int>(SceneHooks.sceneIds())
+        param.setSavedInstanceState(
+            hashMapOf<String, Any?>(SAVED_LOADER to loader, SAVED_RENDERERS to renderers, SAVED_SCENES to scenes),
+        )
+        SceneHooks.shutdown()
+        Log.i("hot reload accepted: ${renderers.size} renderer(s), ${scenes.size} scene(s) saved")
+        return true
+    }
+
+    /** In the new code: re-assign globals, remove every old hook (abort if any sticks), install again. */
+    override fun onHotReloaded(param: HotReloadedParam) {
+        module = this
+        processName = param.processName
+        Log.i("hot reload: new code running, removing ${param.oldHookHandles.size} old hooks")
+        val stuck = param.oldHookHandles.count { !unhookQuietly(it) }
+        if (stuck > 0) {
+            Log.w("hot reload aborted: $stuck old hooks could not be removed")
+            return
+        }
+        val saved = param.savedInstanceState as? Map<*, *>
+        val loader = saved?.get(SAVED_LOADER) as? ClassLoader
+        val application = runningApplication()
+        if (loader == null || application == null) {
+            Log.w("hot reload aborted: loader=${loader != null} application=${application != null}")
+            return
+        }
+        appLoader = loader
+        install(application, loader, saved)
+    }
+
+    private fun unhookQuietly(handle: HookHandle): Boolean =
+        try {
+            handle.unhook()
+            true
+        } catch (t: Throwable) {
+            Log.w("could not remove an old hook", t)
+            false
+        }
+
+    @SuppressLint("PrivateApi")
+    private fun runningApplication(): Application? =
+        try {
+            Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Application
+        } catch (t: Throwable) {
+            Log.w("no running application", t)
+            null
+        }
+
+    /**
+     * The one install path. [saved] is null on a first start and the reload state otherwise.
+     * Startup-only work (the attach hook, the "loaded" line) does not run on reload. Each feature
+     * group is guarded on its own.
+     */
+    private fun install(app: Application, cl: ClassLoader, saved: Map<*, *>?) {
+        installInProgress = true
+        val origin = if (saved == null) "boot" else "reload"
+        if (saved == null) Log.i("ChillCabin loaded ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        try {
+            thread(name = "ChillCabin-install", isDaemon = true) {
+                try {
+                    val t = targetsOnce.get { resolveTargets(app) }
+                    group("smoke") {
+                        val handles = SceneHooks.install(this, cl, t, app)
+                        if (handles.isNotEmpty() && saved != null) {
+                            SceneHooks.restore(saved[SAVED_RENDERERS] as? List<*>, saved[SAVED_SCENES] as? Map<*, *>)
+                        }
+                    }
+                    // Task 9 installs the Effects-screen row here from the same `t` (t.effectsReady).
+                    Log.i("install done ($origin)")
+                } catch (e: Throwable) {
+                    Log.w("install failed ($origin)", e)
+                } finally {
+                    installInProgress = false
+                }
+            }
+        } catch (e: Throwable) {
+            installInProgress = false
+            Log.w("install thread could not start", e)
+        }
+    }
+
+    private inline fun group(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Throwable) {
+            Log.w("feature '$name' not installed", e)
+        }
+    }
+
+    private fun resolveTargets(app: Application): ResolvedTargets {
+        val info = app.packageManager.getPackageInfo(app.packageName, 0)
+        // Device-protected storage, so a start before first unlock can still read the cache.
+        val cache = ResolverCache(File(app.applicationInfo.deviceProtectedDataDir))
+        val key = cache.key(info.longVersionCode, info.lastUpdateTime, BuildConfig.VERSION_CODE)
+        cache.load(key)?.let {
+            Log.i("targets from cache for ${info.versionName} (${info.longVersionCode})")
+            return it
+        }
+        val ai = app.applicationInfo
+        val paths = DexApks.select(listOf(ai.sourceDir) + (ai.splitSourceDirs?.toList() ?: emptyList()), ::hasDex)
+        val started = System.currentTimeMillis()
+        val t = Resolver.resolve(paths, app.resources, app.packageName)
+        cache.save(key, t)
+        Log.i(
+            "targets resolved by DexKit in ${System.currentTimeMillis() - started} ms for ${info.versionName} " +
+                "(${info.longVersionCode}) apks=${paths.size} cached=${t.cacheable} missing=${t.missingRequired()}",
+        )
+        if (t.errors.isNotEmpty()) Log.w("resolver errors: ${t.errors.joinToString("; ")}")
+        return t
+    }
+
+    private fun hasDex(path: String): Boolean =
+        ZipFile(path).use { z -> z.entries().asSequence().any { DEX.matches(it.name) } }
+
+    private companion object {
+        val DEX = Regex("classes\\d*\\.dex")
     }
 }
