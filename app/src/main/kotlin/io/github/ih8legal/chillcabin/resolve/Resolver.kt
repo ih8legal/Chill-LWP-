@@ -120,10 +120,11 @@ object Resolver {
         val contrailSwitch = id("id", "contrail_switch")
         val viewCreated: MethodData? = attempt {
             if (createView == null || contrailSwitch == 0) null
-            else createView.declaredClass?.methods?.filter {
-                it.returnTypeName == "void" && it.paramTypeNames == listOf(VIEW) &&
-                    it.usingNumbers.any { n -> n.toInt() == contrailSwitch }
-            }.singleOrNull()
+            else bridge.findMethod { matcher { usingNumbers(contrailSwitch) } }
+                .filter {
+                    it.declaredClassName == createView.declaredClassName &&
+                        it.returnTypeName == "void" && it.paramTypeNames == listOf(VIEW)
+                }.singleOrNull()
         }
         val tint: MethodData? = attempt {
             bridge.findMethod { matcher { paramTypes(MATERIAL_SWITCH_ARRAY) } }
