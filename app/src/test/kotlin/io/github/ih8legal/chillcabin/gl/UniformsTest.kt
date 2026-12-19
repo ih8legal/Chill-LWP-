@@ -43,7 +43,7 @@ class UniformsTest {
     }
 
     @Test fun leanWidensQuadOnDriftSide() {
-        val n = q(p = params(lean = 0f)); val r = q(p = params(lean = 1f)); val l = q(p = params(lean = -1f))
+        val n = q(p = params(lean = 0f, turb = 0f)); val r = q(p = params(lean = 1f, turb = 0f)); val l = q(p = params(lean = -1f, turb = 0f))
         assertEquals(n[0], r[0], 1e-6f); assertTrue(r[2] > n[2])
         assertEquals(n[2], l[2], 1e-6f); assertTrue(l[0] < n[0])
     }
