@@ -5,8 +5,8 @@ import java.io.File
 
 /**
  * Resolved targets remembered per app build. [dir] is device-protected storage so a start before
- * first unlock can still read it. A result is saved only when at least one feature has all its
- * required targets ([ResolvedTargets.cacheable]); a missing optional target still caches, a result
+ * first unlock can still read it. A result is saved only when there were no resolver errors,
+ * real Resources were used and the smoke targets are complete ([ResolvedTargets.cacheable]); a missing optional target still caches, a result
  * with nothing usable is searched again next start. JSON is org.json (real implementation on the
  * unit-test classpath via testImplementation).
  */

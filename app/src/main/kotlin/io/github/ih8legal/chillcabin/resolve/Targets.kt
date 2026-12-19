@@ -96,6 +96,8 @@ data class ResolvedTargets(
     val effectsViewCreated: MethodRef? = null,
     val switchTint: MethodRef? = null,
     val errors: List<String> = emptyList(),
+    /** True when real Resources were supplied to the resolve, so resource-based misses are real. */
+    val resourcesUsed: Boolean = false,
 ) {
     val smokeReady: Boolean
         get() = renderer != null && onSurfaceCreated != null && onSurfaceChanged != null &&
@@ -103,8 +105,11 @@ data class ResolvedTargets(
 
     val effectsReady: Boolean get() = effectsCreateView != null
 
-    /** Worth caching: at least one feature has all its required targets. */
-    val cacheable: Boolean get() = smokeReady || effectsReady
+    /**
+     * Worth caching: no resolver error, real Resources used, and the smoke group complete.
+     * Effects targets are optional (a miss with Resources present is deterministic).
+     */
+    val cacheable: Boolean get() = errors.isEmpty() && resourcesUsed && smokeReady
 
     /** Human-readable list of missing required targets, for the log. */
     fun missingRequired(): List<String> = buildList {
@@ -134,6 +139,7 @@ data class ResolvedTargets(
     }
 
     companion object {
+        /** Only cacheable results are stored, so a loaded one had resourcesUsed = true. */
         fun fromJson(j: JSONObject): ResolvedTargets {
             fun ref(k: String) = j.optJSONObject(k)?.let(MethodRef::fromJson)
             return ResolvedTargets(
@@ -147,6 +153,7 @@ data class ResolvedTargets(
                 effectsCreateView = ref("effectsCreateView"),
                 effectsViewCreated = ref("effectsViewCreated"),
                 switchTint = ref("switchTint"),
+                resourcesUsed = true,
             )
         }
     }

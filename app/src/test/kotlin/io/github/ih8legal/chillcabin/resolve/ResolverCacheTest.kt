@@ -14,6 +14,7 @@ class ResolverCacheTest {
     private fun m(n: String, ret: String = "void", vararg p: String) = MethodRef("a.B", n, ret, p.toList())
 
     private fun full(effects: Boolean = true, optional: Boolean = true) = ResolvedTargets(
+        resourcesUsed = true,
         renderer = "a.B",
         onSurfaceCreated = m("onSurfaceCreated", "void", "javax.microedition.khronos.opengles.GL10", "javax.microedition.khronos.egl.EGLConfig"),
         onSurfaceChanged = m("onSurfaceChanged", "void", "javax.microedition.khronos.opengles.GL10", "int", "int"),
@@ -73,7 +74,7 @@ class ResolverCacheTest {
     @Test fun missingRequiredNotCached() {
         val c = ResolverCache(tmp.newFolder())
         val k = c.key(1, 2, 3)
-        c.save(k, full(effects = false).copy(layerDraw = null))
+        c.save(k, full().copy(layerDraw = null))
         assertNull(c.load(k))
     }
 
@@ -81,5 +82,19 @@ class ResolverCacheTest {
         val dir = tmp.newFolder()
         java.io.File(dir, "chillcabin-targets.json").writeText("{nope")
         assertNull(ResolverCache(dir).load("x"))
+    }
+
+    @Test fun notCachedWhenErrors() {
+        val c = ResolverCache(tmp.newFolder())
+        val k = c.key(1, 2, 3)
+        c.save(k, full().copy(errors = listOf("landscapeSetup: IllegalStateException: x")))
+        assertNull(c.load(k))
+    }
+
+    @Test fun notCachedWithoutResources() {
+        val c = ResolverCache(tmp.newFolder())
+        val k = c.key(1, 2, 3)
+        c.save(k, full().copy(resourcesUsed = false))
+        assertNull(c.load(k))
     }
 }

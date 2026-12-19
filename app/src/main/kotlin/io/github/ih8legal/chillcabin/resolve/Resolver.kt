@@ -1,6 +1,7 @@
 package io.github.ih8legal.chillcabin.resolve
 
 import android.content.res.Resources
+import io.github.ih8legal.chillcabin.Log
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.ClassData
 import org.luckypray.dexkit.result.MethodData
@@ -40,12 +41,12 @@ object Resolver {
         val errors = ArrayList<String>()
         for (path in apkPaths.distinct()) {
             try {
-                DexKitBridge.create(path).use { bridge -> merged = merge(merged, resolve(bridge, resources, pkg)) }
+                DexKitBridge.create(path).use { bridge -> merged = merge(merged, resolve(bridge, resources, pkg, errors)) }
             } catch (e: Throwable) {
                 errors += "$path: ${e.javaClass.simpleName}: ${e.message}"
             }
         }
-        return merged.copy(errors = errors)
+        return merged.copy(errors = errors, resourcesUsed = resources != null)
     }
 
     private fun merge(a: ResolvedTargets, b: ResolvedTargets) = ResolvedTargets(
@@ -61,24 +62,40 @@ object Resolver {
         switchTint = a.switchTint ?: b.switchTint,
     )
 
-    private fun resolve(bridge: DexKitBridge, res: Resources?, pkg: String): ResolvedTargets {
+    private fun resolve(
+        bridge: DexKitBridge,
+        res: Resources?,
+        pkg: String,
+        errors: MutableList<String>,
+    ): ResolvedTargets {
+        // Each target is looked up on its own: an exception costs only that target and is recorded.
+        fun <T> attempt(what: String, block: () -> T?): T? =
+            try {
+                block()
+            } catch (e: Exception) {
+                val msg = "$what: ${e.javaClass.simpleName}: ${e.message}"
+                errors += msg
+                Log.w(msg)
+                null
+            }
         fun id(type: String, name: String): Int = res?.getIdentifier(name, type, pkg) ?: 0
 
         // Section 1: the only Renderer implementation, also the only user of "uPumpkinTex".
-        val renderer: ClassData? = attempt {
+        val renderer: ClassData? = attempt("renderer") {
             bridge.findClass { matcher { usingStrings("uPumpkinTex") } }
                 .filter { c -> c.interfaces.any { it.name == RENDERER_IFACE } }
                 .singleOrNull()
         }
-        fun cb(name: String, vararg p: String): MethodData? =
+        fun cb(name: String, vararg p: String): MethodData? = attempt(name) {
             renderer?.methods?.singleOrNull {
                 it.methodName == name && it.paramTypeNames == p.toList() && it.returnTypeName == "void"
             }
+        }
 
         // Section 2a: setup(int, long) -> void using the fuji_spring and celestial_haven0 ids.
         val fuji = id("drawable", "fuji_spring")
         val haven = id("drawable", "celestial_haven0")
-        val setup: MethodData? = attempt {
+        val setup: MethodData? = attempt("landscapeSetup") {
             if (fuji != 0 && haven != 0) {
                 bridge.findMethod { matcher { usingNumbers(fuji, haven) } }
                     .filter { it.isSetupShape() }.singleOrNull()
@@ -87,29 +104,29 @@ object Resolver {
                 setupByInvokes(bridge)
             }
         }
-        val landscape: ClassData? = setup?.declaredClass
+        val landscape: ClassData? = attempt("landscape class") { setup?.declaredClass }
 
         // Sections 2b and 2c: inside the landscape class.
-        val layerBind = landscape?.methods?.filter {
+        val layerBind = attempt("layerBind") { landscape?.methods?.filter {
             it.returnTypeName == "void" && it.paramTypeNames == listOf("int", "int", "int", "int") &&
                 it.invokes.any { m -> m.declaredClassName == GLES20 && m.methodName == "glBindBuffer" } &&
                 it.invokes.any { m ->
                     m.declaredClassName == GLES20 && m.methodName == "glVertexAttribPointer" &&
                         m.paramTypeNames == listOf("int", "int", "int", "boolean", "int", "int")
                 }
-        }?.singleOrNull()
-        val layerDraw = landscape?.methods?.filter {
+        }?.singleOrNull() }
+        val layerDraw = attempt("layerDraw") { landscape?.methods?.filter {
             it.returnTypeName == "void" && it.paramTypeNames == listOf("float", "float", "int") &&
                 it.invokes.any { m ->
                     m.declaredClassName == GLES20 && m.methodName == "glDrawElements" &&
                         m.paramTypeNames == listOf("int", "int", "int", "int")
                 } &&
                 it.invokes.any { m -> m.declaredClassName == "android.opengl.Matrix" && m.methodName == "translateM" }
-        }?.singleOrNull()
+        }?.singleOrNull() }
 
         // Section 6: Effects fragment.
         val effectsLayout = id("layout", "effects_layout")
-        val createView: MethodData? = attempt {
+        val createView: MethodData? = attempt("effectsCreateView") {
             if (effectsLayout == 0) null
             else bridge.findMethod { matcher { usingNumbers(effectsLayout) } }
                 .filter {
@@ -118,7 +135,7 @@ object Resolver {
                 }.singleOrNull()
         }
         val contrailSwitch = id("id", "contrail_switch")
-        val viewCreated: MethodData? = attempt {
+        val viewCreated: MethodData? = attempt("effectsViewCreated") {
             if (createView == null || contrailSwitch == 0) null
             else bridge.findMethod { matcher { usingNumbers(contrailSwitch) } }
                 .filter {
@@ -126,7 +143,7 @@ object Resolver {
                         it.returnTypeName == "void" && it.paramTypeNames == listOf(VIEW)
                 }.singleOrNull()
         }
-        val tint: MethodData? = attempt {
+        val tint: MethodData? = attempt("switchTint") {
             bridge.findMethod { matcher { paramTypes(MATERIAL_SWITCH_ARRAY) } }
                 .filter { it.returnTypeName == "void" && it.paramTypeNames == listOf(MATERIAL_SWITCH_ARRAY) }
                 .singleOrNull()
@@ -158,13 +175,6 @@ object Resolver {
                     m.invokes.any { it.declaredClassName == GLES20 && it.methodName == "glGenBuffers" } &&
                     m.invokes.any { it.declaredClassName == GLES20 && it.methodName == "glDeleteBuffers" }
             }.singleOrNull()
-
-    private inline fun <T> attempt(block: () -> T?): T? =
-        try {
-            block()
-        } catch (_: Exception) {
-            null
-        }
 
     private fun MethodData.toRef() = MethodRef(declaredClassName, methodName, returnTypeName, paramTypeNames)
 }
