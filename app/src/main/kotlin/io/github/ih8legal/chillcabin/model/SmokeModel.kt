@@ -26,12 +26,84 @@ class SmokeParams(
 }
 
 object SmokeModel {
-    fun baseAmount(tempC: Float?, season: Season, minuteOfDay: Int): Float = 0f
+    private val MEALS = intArrayOf(7 * 60, 12 * 60, 18 * 60) // window starts, each 60 min long
 
-    fun params(w: WeatherSnapshot, minuteOfDay: Int, intensity: Int): SmokeParams =
-        SmokeParams(0f, 0f, 0f, 0f, 0f, 0f, floatArrayOf(0f, 0f, 0f))
+    private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+    private fun clamp01(x: Float) = if (x < 0f) 0f else if (x > 1f) 1f else x
+
+    /** Cool band: 0.55, plus up to +0.25 for the morning (full 06:00-08:30, fading out by 10:00). */
+    private fun cool(m: Int): Float {
+        val bump = when {
+            m < 5 * 60 || m >= 10 * 60 -> 0f
+            m < 6 * 60 -> (m - 5 * 60) / 60f
+            m <= 8 * 60 + 30 -> 1f
+            else -> (10 * 60 - m) / 90f
+        }
+        return 0.55f + 0.25f * bump
+    }
+
+    /** Warm band: only light 0.3 wisps in the meal windows, with a 5-minute fade at each edge. */
+    private fun warm(m: Int): Float {
+        for (s in MEALS) {
+            if (m in s..(s + 60)) return 0.3f * clamp01(minOf(m - s, s + 60 - m) / 5f)
+        }
+        return 0f
+    }
+
+    fun baseAmount(tempC: Float?, season: Season, minuteOfDay: Int): Float {
+        // no temperature: use a representative one for the season
+        val t = tempC ?: when (season) {
+            Season.WINTER -> 0f; Season.SPRING, Season.AUTUMN -> 10f; Season.SUMMER -> 25f
+        }
+        val c = cool(minuteOfDay)
+        return when {
+            t <= 5f -> 1f
+            t < 8f -> lerp(1f, c, (t - 5f) / 3f)
+            t < 15f -> c
+            t < 18f -> lerp(c, warm(minuteOfDay), (t - 15f) / 3f)
+            else -> warm(minuteOfDay)
+        }
+    }
+
+    private val DAY = floatArrayOf(0.85f, 0.85f, 0.88f)
+    private val TWILIGHT = floatArrayOf(0.95f, 0.70f, 0.50f)
+    private val NIGHT = floatArrayOf(0.25f, 0.28f, 0.38f)
+
+    fun params(w: WeatherSnapshot, minuteOfDay: Int, intensity: Int): SmokeParams {
+        val base = baseAmount(w.tempC, w.season, minuteOfDay)
+        var amount = base * (intensity.coerceIn(0, 100) / 100f)
+        var thickness = 1f
+        var heightMul = 1f
+        if (w.raining) { amount *= 0.75f; heightMul *= 0.7f; thickness *= 0.8f } // rain thins and flattens
+        if (w.snowing) { thickness *= 1.3f }                                    // snow air makes it look fuller
+        // lean magnitude: 1 - exp(-kph/16): ~0.54 at 16, 0.92 at 40; sign from the direction the wind blows TO
+        val kph = maxOf(0f, w.windKph)
+        val mag = 1f - Math.exp(-kph / 16.0).toFloat()
+        val lean = mag * (-Math.sin(Math.toRadians(w.windFromDeg.toDouble())).toFloat())
+        val height = 0.33f * (0.6f + 0.4f * clamp01(amount)) * heightMul * (1f - 0.3f * mag)
+        val turbulence = 0.2f + 0.6f * clamp01(kph / 40f) // calm = gentle curl, gale = ragged
+        val d = clamp01(w.daylight); val tw = clamp01(w.twilight) * 0.6f
+        val tint = FloatArray(3) { lerp(lerp(NIGHT[it], DAY[it], d), TWILIGHT[it], tw) }
+        return SmokeParams(clamp01(amount), minOf(0.33f, height), thickness, lean.coerceIn(-1f, 1f),
+            turbulence, clamp01(w.fog), tint)
+    }
 }
 
+/** Exponential approach; tau = 0.95*seconds so it is within 5% of target after 3*seconds and never overshoots. */
 class Smoother(val seconds: Float) {
-    fun step(target: SmokeParams, dtSec: Float): SmokeParams = target
+    private var cur: SmokeParams? = null
+
+    fun step(target: SmokeParams, dtSec: Float): SmokeParams {
+        val c = cur
+        if (c == null || seconds <= 0f) { cur = target; return target }
+        if (dtSec <= 0f) return c
+        val a = (1.0 - Math.exp(-dtSec / (0.95 * seconds.toDouble()))).toFloat()
+        fun l(x: Float, y: Float) = x + (y - x) * a
+        val n = SmokeParams(l(c.amount, target.amount), l(c.height, target.height),
+            l(c.thickness, target.thickness), l(c.lean, target.lean),
+            l(c.turbulence, target.turbulence), l(c.fogBlend, target.fogBlend),
+            FloatArray(3) { l(c.tint[it], target.tint[it]) })
+        cur = n
+        return n
+    }
 }
