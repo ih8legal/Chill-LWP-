@@ -12,11 +12,12 @@ import java.nio.ByteOrder
  *
  * Signatures (consumed by Task 8):
  * - `create(): Boolean` in the context's onSurfaceCreated; false + log on compile/link failure.
- * - `draw(mvp, tileX, tileY, tileW, tileH, pl, p, timeSec)`: right after the app's 4th layerDraw of the
- *   near layer. [mvp] is the 16-float column-major MVP of ONE tile read back once per frame, the tile
- *   whose origin is ([tileX],[tileY]) in layerDraw units; [tileH] is the tile height in model units.
- *   Sky height is derived internally as 2/|mvp[5]|. Call once per visible tile (or once, on the tile
- *   containing the chimney). No allocation, all GL state changed is restored.
+ * - `draw(mvp, tileW, tileH, pl, p, timeSec)`: right after the app's 4th layerDraw of the near layer.
+ *   [mvp] is the 16-float column-major MVP of ONE tile (S x T(tile), read back after layerDraw). The
+ *   quad is built in TILE-LOCAL coordinates (origin = tile bottom-left, [tileW] x [tileH] model
+ *   units) and that MVP places it, so no tile x/y is passed. Sky height = 2/|mvp[5]|. Call once per
+ *   tile that should carry a plume. [timeSec] is wrapped internally (period 20 s, seamless).
+ *   No allocation; all GL state changed is restored.
  * - `release()` deletes GL objects; `forget()` drops handles without GL calls (after context loss).
  */
 class SmokeRenderer {
@@ -26,8 +27,12 @@ class SmokeRenderer {
     private var uMvp = -1; private var uRect = -1; private var uBase = -1
     private var uP = -1; private var uTint = -1; private var uTime = -1
 
+    private val rect = FloatArray(4)
+    private val col = FloatArray(3)
     private val i1 = IntArray(1)
     private val i4 = IntArray(4)
+
+    private companion object { const val PERIOD = 20f }
 
     fun create(): Boolean {
         val vs = compile(GLES20.GL_VERTEX_SHADER, SmokeShader.VERT) ?: return false
@@ -62,13 +67,14 @@ class SmokeRenderer {
     }
 
     fun draw(
-        mvp: FloatArray, tileX: Float, tileY: Float, tileW: Float, tileH: Float,
+        mvp: FloatArray, tileW: Float, tileH: Float,
         pl: Placement, p: SmokeParams, timeSec: Float,
     ) {
         if (program == 0 || p.amount <= 0.003f || mvp.size < 16) return
         val m5 = Math.abs(mvp[5]); if (m5 < 1e-6f) return
-        val rect = Uniforms.quadRect(tileX, tileY, tileW, tileH, 2f / m5, pl, p)
-        val col = Uniforms.baseColumn(tileX, tileW, pl, p, rect)
+        Uniforms.quadRect(tileW, tileH, 2f / m5, pl, p, rect)
+        Uniforms.baseColumn(tileW, pl, p, rect, col)
+        val t = ((timeSec % PERIOD) + PERIOD) % PERIOD
 
         // save
         val prevProg = bound(GLES20.GL_CURRENT_PROGRAM)
@@ -89,9 +95,9 @@ class SmokeRenderer {
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
         GLES20.glUniform4f(uRect, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
         GLES20.glUniform4f(uBase, col[0], col[1], col[2], 0f)
-        GLES20.glUniform4f(uP, p.amount, p.thickness, p.turbulence, p.fogBlend)
+        GLES20.glUniform4f(uP, p.amount, p.thickness, p.turbulence.coerceIn(0f, 1f), p.fogBlend)
         GLES20.glUniform3f(uTint, p.tint[0], p.tint[1], p.tint[2])
-        GLES20.glUniform1f(uTime, timeSec)
+        GLES20.glUniform1f(uTime, t)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
         GLES20.glVertexAttribPointer(attr, 2, GLES20.GL_FLOAT, false, 8, 0)
         GLES20.glEnableVertexAttribArray(attr)

@@ -16,13 +16,23 @@ void main() {
     // uBase: centreU, halfWidthU(base), leanSpanU (signed), unused
     // uP: amount, thickness, turbulence, fogBlend
     const val FRAG = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying vec2 vUv;
 uniform vec4 uBase;
 uniform vec4 uP;
 uniform vec3 uTint;
+// uTime in [0, 20): scroll 0.35/s = 7 octave-1 cells (14 octave-2 cells) per period, so the CPU-side wrap is seamless
 uniform float uTime;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// fp16-safe hash (no sin, bounded inputs: cell coords stay within about +-30)
+float hash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 19.19);
+  return fract((p3.x + p3.y) * p3.z);
+}
 float vnoise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
@@ -32,7 +42,7 @@ void main() {
   float h = vUv.y;
   vec2 q = vec2(vUv.x * 6.0, h * 5.0 - uTime * 0.35);
   float n1 = vnoise(q);
-  float n2 = vnoise(q * 2.1 + vec2(3.7, -uTime * 0.2));
+  float n2 = vnoise(q * 2.0 + vec2(3.7, 0.0));
   float n = n1 * 0.65 + n2 * 0.35;
   float centre = uBase.x + uBase.z * h * h + (n - 0.5) * uP.z * 0.5 * h;
   float hw = uBase.y * (1.0 + ${Uniforms.TOP_WIDEN - 1f} * h);
