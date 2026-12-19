@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import io.github.ih8legal.chillcabin.hooks.DexApks
+import io.github.ih8legal.chillcabin.hooks.EffectsHooks
 import io.github.ih8legal.chillcabin.hooks.Once
 import io.github.ih8legal.chillcabin.hooks.SceneHooks
 import io.github.ih8legal.chillcabin.resolve.ResolvedTargets
@@ -166,7 +167,7 @@ class ChillCabinModule : XposedModule() {
                             SceneHooks.restore(saved[SAVED_RENDERERS] as? List<*>, saved[SAVED_SCENES] as? Map<*, *>)
                         }
                     }
-                    // Task 9 installs the Effects-screen row here from the same `t` (t.effectsReady).
+                    group("effects") { EffectsHooks.install(this, cl, t, app) }
                     Log.i("install done ($origin)")
                 } catch (e: Throwable) {
                     Log.w("install failed ($origin)", e)

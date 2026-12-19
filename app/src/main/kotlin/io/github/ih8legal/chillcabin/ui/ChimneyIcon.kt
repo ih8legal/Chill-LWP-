@@ -1,0 +1,60 @@
+package io.github.ih8legal.chillcabin.ui
+
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
+
+/**
+ * A small code-drawn icon: cabin roof and body, a chimney, three rising dots. Drawn in opaque
+ * white on a 24-unit grid so the ImageView's `imageTintList` (the same one the Contrails icon
+ * uses) recolours it. [size] is the intrinsic size in px, taken from the neighbouring icon.
+ */
+class ChimneyIcon(private val size: Int) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+    private val path = Path()
+
+    override fun getIntrinsicWidth() = size
+    override fun getIntrinsicHeight() = size
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        val u = b.width() / 24f
+        val save = canvas.save()
+        canvas.translate(b.left.toFloat(), b.top.toFloat())
+        canvas.scale(u, b.height() / 24f)
+        paint.style = Paint.Style.FILL
+        // Body.
+        canvas.drawRect(5f, 14f, 19f, 21f, paint)
+        // Roof (a triangle wider than the body).
+        path.reset()
+        path.moveTo(2.5f, 14.5f)
+        path.lineTo(12f, 8f)
+        path.lineTo(21.5f, 14.5f)
+        path.close()
+        canvas.drawPath(path, paint)
+        // Chimney on the right slope.
+        canvas.drawRect(15.5f, 8.5f, 18f, 13f, paint)
+        // Three dots rising from the chimney.
+        canvas.drawCircle(16.5f, 6.4f, 1.1f, paint)
+        canvas.drawCircle(18.2f, 4.0f, 1.4f, paint)
+        canvas.drawCircle(16.8f, 1.8f, 1.6f, paint)
+        canvas.restoreToCount(save)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
+    @Deprecated("Required by Drawable")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

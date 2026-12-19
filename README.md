@@ -36,4 +36,11 @@ Nothing below has been seen running yet; please send the logcat with any report.
    for one `smoke GL ready for renderer …` line per renderer.
 7. Wind: on a windy day the plume should lean the same way as the app's own clouds and rain.
    The `wind raw …` debug line records the raw values; send it if the lean looks reversed.
-8. Any line containing `smoke off` names what failed; the wallpaper itself must keep running.
+8. Effects row: open the app's Effects screen. A "Chimney Smoke" row (chimney icon, switch) sits
+   right after Contrails, with a "Smoke intensity" slider (0 to 100) under it, styled like its
+   neighbours. Check: the switch follows the app's accent colours (also after changing the accent
+   or day/night), turning it off hides the slider and the plume vanishes on the next frame, the
+   slider changes the plume live, a second visit to the screen shows one row only, and the values
+   survive a restart. Expect `effects hooks installed` and `effects row injected after Contrails`;
+   `effects row skipped` names what was missing.
+9. Any line containing `smoke off` names what failed; the wallpaper itself must keep running.
