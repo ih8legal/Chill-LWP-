@@ -37,7 +37,7 @@ object Uniforms {
     /**
      * Writes x0, y0, x1, y1 into [out] (tile-local). Chimney base at (pl.x*tileW, pl.y*tileH).
      * [skyH] is the visible sky height in model units (caller: 2 / |mvp[5]|); height is capped at a
-     * third of it. Lean extends the quad on the drift side only. Padded so alpha is ~0 at every
+     * third of it. Lean extends the quad toward the drift side (with turbulence > 0 the other edge also moves slightly, since padding scales with width). Padded so alpha is ~0 at every
      * edge. No allocation.
      */
     fun quadRect(tileW: Float, tileH: Float, skyH: Float, pl: Placement, p: SmokeParams, out: FloatArray) {

@@ -25,7 +25,42 @@ varying vec2 vUv;
 uniform vec4 uBase;
 uniform vec4 uP;
 uniform vec3 uTint;
-// uTime in [0, 20): scroll 0.35/s = 7 octave-1 cells (14 octave-2 cells) per period, so the CPU-side wrap is seamless
+// uTime in [0, 20): scroll 0.35/s = 7 octave-1 cells (14 octave-2 cells) per period, and noise is periodic in y with those cell counts (7 / 14), so the CPU-side wrap is seamless
+uniform float uTime;
+// fp16-safe hash: every intermediate stays below ~4 (fract after each step), inputs are lattice
+// cells with y already reduced modulo the period. Verified in a float16 emulation (see task-7 report).
+float hash(vec2 c) {
+  vec2 p = fract(c * vec2(0.7658, 0.2955));
+  float s = fract(p.x * 0.75 + p.y * 1.6);
+  float t = fract(s * 0.76 + p.x * 0.53 + p.y * 0.87);
+  return fract(t * 2.37 + s);
+}
+// Value noise periodic in y with `per` cells, so the CPU time wrap is seamless.
+float vnoise(vec2 p, float per) {
+  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  float y0 = mod(i.y, per); float y1 = mod(i.y + 1.0, per);
+  return mix(mix(hash(vec2(i.x, y0)), hash(vec2(i.x + 1.0, y0)), f.x),
+             mix(hash(vec2(i.x, y1)), hash(vec2(i.x + 1.0, y1)), f.x), f.y);
+}
+void main() {
+  vUv = aPos;
+  gl_Position = uMvp * vec4(uRect.xy + aPos * uRect.zw, 0.0, 1.0);
+}
+"""
+
+    // uBase: centreU, halfWidthU(base), leanSpanU (signed), unused
+    // uP: amount, thickness, turbulence, fogBlend
+    const val FRAG = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 vUv;
+uniform vec4 uBase;
+uniform vec4 uP;
+uniform vec3 uTint;
+// uTime in [0, 20): scroll 0.35/s = 7 octave-1 cells (14 octave-2 cells) per period, and noise is periodic in y with those cell counts (7 / 14), so the CPU-side wrap is seamless
 uniform float uTime;
 // fp16-safe hash (no sin, bounded inputs: cell coords stay within about +-30)
 float hash(vec2 p) {
@@ -41,10 +76,10 @@ float vnoise(vec2 p) {
 void main() {
   float h = vUv.y;
   vec2 q = vec2(vUv.x * 6.0, h * 5.0 - uTime * 0.35);
-  float n1 = vnoise(q);
-  float n2 = vnoise(q * 2.0 + vec2(3.7, 0.0));
+  float n1 = vnoise(q, 7.0);
+  float n2 = vnoise(q * 2.0 + vec2(3.7, 0.0), 14.0);
   float n = n1 * 0.65 + n2 * 0.35;
-  float centre = uBase.x + uBase.z * h * h + (n - 0.5) * uP.z * 0.5 * h;
+  float centre = uBase.x + uBase.z * h * h + (n - 0.5) * uP.z * ${Uniforms.WOBBLE * 2f} * h;
   float hw = uBase.y * (1.0 + ${Uniforms.TOP_WIDEN - 1f} * h);
   float d = abs(vUv.x - centre) / max(hw, 0.0001);
   float side = 1.0 - smoothstep(0.35, 1.0, d);
