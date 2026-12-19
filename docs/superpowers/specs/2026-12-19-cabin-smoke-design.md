@@ -12,7 +12,14 @@ A small touch of life in the user's live wallpaper: a cabin hidden in the woods 
 - Every wooded scene gets one cabin at a fixed, hand-picked spot deep in the tree line, hidden behind the nearest tree layer. In practice only the smoke shows.
 - Night window glow: **not in v1** (my call, pending the user; it needs its own compositing through tree gaps, per-scene positions and tuning). Kept as a follow-up.
 - Smoke is a soft, thin column that rises, widens and fades out about a third of the way up the sky.
-- Weather:
+- Temperature sets how much smoke there is (the user's idea: whether someone is heating the cabin):
+  - Cold (below about 5 °C / 40 °F): thick, steady plume all day.
+  - Cool (about 5–15 °C / 40–60 °F): medium plume, a bit heavier morning and evening.
+  - Warm (above about 18 °C / 65 °F): stove out, except a light cook-fire wisp three times a day around traditional meal times (user's decision). My call on timing: breakfast about 7–8 am, lunch about 12–1 pm, supper about 6–7 pm local time, each fading in and out over a few minutes.
+  - Between bands the amount blends smoothly, with no step changes.
+  - No live temperature (manual weather, or Dynamic Weather off): follow the season instead, heaviest in winter and lightest in summer, with summer using the meal-time wisps.
+  - The intensity slider scales the result on top.
+- Weather (shapes the smoke that temperature allows):
   - Wind bends the plume (light wind = slight lean, strong wind = nearly flat) and it drifts with the wind direction.
   - Rain makes it thinner and shorter.
   - Snow makes it thicker and steadier.
@@ -84,6 +91,7 @@ Treat as read from code, not observed running.
 - Shader details (noise type, falloff), within the look described above.
 - Per-scene chimney placement, which will need tuning on the device from the user's screenshots.
 - How to detect fog (weather condition text versus the fog toggle).
+- Where the app keeps the current temperature. The code has `temp_c` (WeatherAPI field name) and a `temperature_Key` pref; confirm which is saved and when, and its unit. The current season is in the `current_season` pref, with `ss2.o()` computing it from the date and hemisphere.
 
 ## Verification
 
