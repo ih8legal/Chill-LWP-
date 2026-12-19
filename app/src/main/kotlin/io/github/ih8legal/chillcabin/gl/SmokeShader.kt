@@ -1,0 +1,48 @@
+package io.github.ih8legal.chillcabin.gl
+
+/** GLSL ES 1.00 sources for the plume. Output is premultiplied alpha. */
+internal object SmokeShader {
+    const val VERT = """
+attribute vec2 aPos;
+uniform mat4 uMvp;
+uniform vec4 uRect;
+varying vec2 vUv;
+void main() {
+  vUv = aPos;
+  gl_Position = uMvp * vec4(uRect.xy + aPos * uRect.zw, 0.0, 1.0);
+}
+"""
+
+    // uBase: centreU, halfWidthU(base), leanSpanU (signed), unused
+    // uP: amount, thickness, turbulence, fogBlend
+    const val FRAG = """
+precision mediump float;
+varying vec2 vUv;
+uniform vec4 uBase;
+uniform vec4 uP;
+uniform vec3 uTint;
+uniform float uTime;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void main() {
+  float h = vUv.y;
+  vec2 q = vec2(vUv.x * 6.0, h * 5.0 - uTime * 0.35);
+  float n1 = vnoise(q);
+  float n2 = vnoise(q * 2.1 + vec2(3.7, -uTime * 0.2));
+  float n = n1 * 0.65 + n2 * 0.35;
+  float centre = uBase.x + uBase.z * h * h + (n - 0.5) * uP.z * 0.5 * h;
+  float hw = uBase.y * (1.0 + ${Uniforms.TOP_WIDEN - 1f} * h);
+  float d = abs(vUv.x - centre) / max(hw, 0.0001);
+  float side = 1.0 - smoothstep(0.35, 1.0, d);
+  float fade = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.35, 1.0, h));
+  float dens = mix(0.55, 1.0, n) * (0.6 + 0.8 * uP.y);
+  float a = clamp(uP.x * fade * side * dens, 0.0, 1.0);
+  vec3 col = mix(uTint, vec3(0.78, 0.80, 0.83), uP.w * smoothstep(0.3, 1.0, h));
+  gl_FragColor = vec4(col * a, a);
+}
+"""
+}
