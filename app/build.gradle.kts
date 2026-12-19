@@ -28,6 +28,7 @@ android {
         versionCode = versionCodeProvider.get()
         versionName = versionNameProvider.get()
 
+        buildConfigField("String", "TARGET_PACKAGE", "\"$cfgTargetPackage\"")
 
     }
 
