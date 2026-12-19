@@ -31,15 +31,21 @@ object SmokeModel {
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
     private fun clamp01(x: Float) = if (x < 0f) 0f else if (x > 1f) 1f else x
 
-    /** Cool band: 0.55, plus up to +0.25 for the morning (full 06:00-08:30, fading out by 10:00). */
+    /** Cool band: 0.55 plus up to +0.25 morning (full 06:00-08:30, 05:00-10:00 edges) and evening (full 18:00-19:30, 17:00-21:00 edges). */
     private fun cool(m: Int): Float {
-        val bump = when {
+        val morning = when {
             m < 5 * 60 || m >= 10 * 60 -> 0f
             m < 6 * 60 -> (m - 5 * 60) / 60f
             m <= 8 * 60 + 30 -> 1f
             else -> (10 * 60 - m) / 90f
         }
-        return 0.55f + 0.25f * bump
+        val evening = when {
+            m < 17 * 60 || m >= 21 * 60 -> 0f
+            m < 18 * 60 -> (m - 17 * 60) / 60f
+            m <= 19 * 60 + 30 -> 1f
+            else -> (21 * 60 - m) / 90f
+        }
+        return 0.55f + 0.25f * maxOf(morning, evening)
     }
 
     /** Warm band: only light 0.3 wisps in the meal windows, with a 5-minute fade at each edge. */
@@ -51,17 +57,18 @@ object SmokeModel {
     }
 
     fun baseAmount(tempC: Float?, season: Season, minuteOfDay: Int): Float {
+        val m = ((minuteOfDay % 1440) + 1440) % 1440
         // no temperature: use a representative one for the season
         val t = tempC ?: when (season) {
             Season.WINTER -> 0f; Season.SPRING, Season.AUTUMN -> 10f; Season.SUMMER -> 25f
         }
-        val c = cool(minuteOfDay)
+        val c = cool(m)
         return when {
             t <= 5f -> 1f
             t < 8f -> lerp(1f, c, (t - 5f) / 3f)
             t < 15f -> c
-            t < 18f -> lerp(c, warm(minuteOfDay), (t - 15f) / 3f)
-            else -> warm(minuteOfDay)
+            t < 18f -> lerp(c, warm(m), (t - 15f) / 3f)
+            else -> warm(m)
         }
     }
 
@@ -71,7 +78,8 @@ object SmokeModel {
 
     fun params(w: WeatherSnapshot, minuteOfDay: Int, intensity: Int): SmokeParams {
         val base = baseAmount(w.tempC, w.season, minuteOfDay)
-        var amount = base * (intensity.coerceIn(0, 100) / 100f)
+        // night is faint: amount scales 0.45 (dark) .. 1.0 (day) on top of the tint
+        var amount = base * (intensity.coerceIn(0, 100) / 100f) * lerp(0.45f, 1f, clamp01(w.daylight))
         var thickness = 1f
         var heightMul = 1f
         if (w.raining) { amount *= 0.75f; heightMul *= 0.7f; thickness *= 0.8f } // rain thins and flattens
@@ -81,7 +89,8 @@ object SmokeModel {
         val mag = 1f - Math.exp(-kph / 16.0).toFloat()
         val lean = mag * (-Math.sin(Math.toRadians(w.windFromDeg.toDouble())).toFloat())
         val height = 0.33f * (0.6f + 0.4f * clamp01(amount)) * heightMul * (1f - 0.3f * mag)
-        val turbulence = 0.2f + 0.6f * clamp01(kph / 40f) // calm = gentle curl, gale = ragged
+        var turbulence = 0.2f + 0.6f * clamp01(kph / 40f) // calm = gentle curl, gale = ragged
+        if (w.snowing) turbulence *= 0.5f // snow is steadier
         val d = clamp01(w.daylight); val tw = clamp01(w.twilight) * 0.6f
         val tint = FloatArray(3) { lerp(lerp(NIGHT[it], DAY[it], d), TWILIGHT[it], tw) }
         return SmokeParams(clamp01(amount), minOf(0.33f, height), thickness, lean.coerceIn(-1f, 1f),

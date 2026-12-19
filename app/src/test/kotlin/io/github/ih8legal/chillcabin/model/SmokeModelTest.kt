@@ -60,6 +60,13 @@ class SmokeModelTest {
         assertEquals(base, p(w, 600, 100).amount, 0.001f)
         assertEquals(0.6f * base, p(w, 600, 60).amount, 0.001f)
     }
+    @Test fun coolEveningHeavier() = assertTrue(SmokeModel.baseAmount(10f, AUTUMN, 19 * 60 + 30) > SmokeModel.baseAmount(10f, AUTUMN, 14 * 60))
+    @Test fun minuteWraps() = assertEquals(SmokeModel.baseAmount(10f, AUTUMN, 7 * 60), SmokeModel.baseAmount(10f, AUTUMN, -1440 + 7 * 60), 0f)
+    @Test fun snowSteadier() = assertTrue(p(snap(wind = 20f, snow = true)).turbulence < p(snap(wind = 20f)).turbulence)
+    @Test fun nightFainter() {
+        val n = p(snap(day = 0f)).amount; val d = p(snap(day = 1f)).amount
+        assertTrue(n > 0f && n < d)
+    }
     @Test fun heightCapped() = assertTrue(p(snap()).height <= 0.33f)
     @Test fun paramsEquality() = assertEquals(p(snap()), p(snap()))
 
