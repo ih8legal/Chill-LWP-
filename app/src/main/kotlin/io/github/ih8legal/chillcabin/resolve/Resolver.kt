@@ -120,7 +120,7 @@ object Resolver {
         val contrailSwitch = id("id", "contrail_switch")
         val viewCreated: MethodData? = attempt {
             if (createView == null || contrailSwitch == 0) null
-            else createView.declaredClass.methods.filter {
+            else createView.declaredClass?.methods?.filter {
                 it.returnTypeName == "void" && it.paramTypeNames == listOf(VIEW) &&
                     it.usingNumbers.any { n -> n.toInt() == contrailSwitch }
             }.singleOrNull()
