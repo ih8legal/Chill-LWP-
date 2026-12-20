@@ -14,6 +14,8 @@ class Settings(
 ) {
     val enabled: Boolean get() = bool(Keys.ENABLED, Defaults.ENABLED)
     val intensity: Int get() = int(Keys.INTENSITY, Defaults.INTENSITY).coerceIn(0, 100)
+    // TEMPORARY style picker: 0 = A, 1 = B, 2 = C
+    val smokeStyle: Int get() = int(Keys.SMOKE_STYLE, Defaults.SMOKE_STYLE).let { if (it in 0..2) it else Defaults.SMOKE_STYLE }
 
     val batterySaver: Boolean
         get() {

@@ -74,6 +74,8 @@ object SceneHooks {
         var targetAtNs = 0L
         var frozen = false
         var lastIntensity = -1
+        /** TEMPORARY style picker: 0/1/2 = A/B/C, read with the target refresh (~1 s); -1 until the first. */
+        var style = -1
         var intensityChanged = false
         var placement: Placement? = null
         var sceneGen = -1
@@ -289,6 +291,13 @@ object SceneHooks {
         s.drawPoint.onLayerBind(layer, pl != null && e.settings.enabled, tableLayers(scene))
     }
 
+    /** TEMPORARY style picker: "B (billowy)", or "C (wispy trail) -> drawn as A" when C's program did not build. */
+    private fun styleName(s: SmokeState, style: Int): String {
+        val name = io.github.ih8legal.chillcabin.ui.SmokeRowBinder.styleName(style).replace(" \u2014 ", " (") + ")"
+        val eff = s.smoke?.effectiveStyle(style) ?: style
+        return if (s.smoke != null && eff != style) "$name -> drawn as A" else name
+    }
+
     private fun drawSmoke(s: SmokeState, loc: Int) {
         val e = env ?: return
         val pl = s.placement ?: return
@@ -305,6 +314,11 @@ object SceneHooks {
             s.frozen = e.settings.batterySaver
             val intensity = e.settings.intensity
             if (intensity != s.lastIntensity) { s.lastIntensity = intensity; s.intensityChanged = true }
+            val style = e.settings.smokeStyle // TEMPORARY style picker
+            if (style != s.style) {
+                if (s.style >= 0) Log.i("smoke style ${styleName(s, style)} (was ${styleName(s, s.style)}) renderer=${id(s)}")
+                s.style = style
+            }
             val p = SmokeModel.params(snap, snap.minuteOfDay, intensity)
             s.target = p
             s.targetAtNs = now
@@ -344,14 +358,14 @@ object SceneHooks {
             Log.d(
                 "first draw renderer=${id(s)} surface=${s.surfaceW}x${s.surfaceH} layer=${dp.nearLayer} " +
                     "tiles=${dp.tileCount} w=$w plX=${pl.x} chimneyScreenX=[$xs] baseY=$baseY screenY=${pl.y} up=${TileMath.up(s.mvp)} m0=${s.mvp[0]} m5=${s.mvp[5]} m12=${s.mvp[12]} m13=${s.mvp[13]} " +
-                    "amount=${p.amount} frozen=${s.frozen} weather[${e.weatherSummary}]",
+                    "amount=${p.amount} frozen=${s.frozen} style=${styleName(s, s.style)} weather[${e.weatherSummary}]",
             )
         }
 
         val smoke = s.smoke ?: return
         for (k in 0 until n) {
             TileMath.shift(s.mvp, dp.tileX(k) - last, s.tileMvp)
-            if (TileMath.tileVisible(s.tileMvp, w, pl.x)) smoke.draw(s.tileMvp, w, baseY, pl, p, s.clock.timeSec)
+            if (TileMath.tileVisible(s.tileMvp, w, pl.x)) smoke.draw(s.tileMvp, w, baseY, pl, p, s.clock.timeSec, s.style)
         }
     }
 

@@ -55,6 +55,7 @@ object EffectsHooks {
     private const val TAG_ROW = "chillcabin_smoke_row"
     private const val TAG_HEADER = "chillcabin_smoke_header"
     private const val TAG_SLIDER = "chillcabin_smoke_slider"
+    private const val TAG_STYLE = "chillcabin_smoke_style" // TEMPORARY style picker
     private const val LABEL = "Chimney Smoke"
     private const val SLIDER_LABEL = "Smoke intensity"
 
@@ -197,7 +198,10 @@ object EffectsHooks {
             return
         }
         for (i in 0 until parent.childCount) {
-            if (parent.getChildAt(i).tag == TAG_ROW) return // already injected (same view tree)
+            if (parent.getChildAt(i).tag == TAG_ROW) { // already injected (same view tree)
+                addStyleRowToExisting(parent, app) // an earlier build's rows may lack the style row
+                return
+            }
         }
 
         // The row's own (themed) context: the root may be a window's decor view (late injection).
@@ -267,11 +271,20 @@ object EffectsHooks {
             false
         }
         sw.isChecked = checked
+        // TEMPORARY style picker: a tappable label under the slider, same text style as its header.
+        val styleRow = if (sliderOk) {
+            try {
+                buildStyleRow(inflater, scenesLayout, sliderId, iconPx, binder)
+            } catch (e: Throwable) {
+                Log.w("smoke style row not built", e); null
+            }
+        } else null
         val showSlider = { on: Boolean ->
             if (sliderOk) {
             val vis = if (binder.sliderVisible(on)) View.VISIBLE else View.GONE
             header.visibility = vis
             slider.visibility = vis
+            styleRow?.visibility = vis
             }
         }
         showSlider(checked)
@@ -286,6 +299,7 @@ object EffectsHooks {
         if (sliderOk) {
             parent.addView(header, at + 1)
             parent.addView(slider, at + 2)
+            styleRow?.let { parent.addView(it, at + 3) }
         }
 
         synchronized(injected) {
@@ -295,7 +309,71 @@ object EffectsHooks {
         // The app may already have tinted its switches; follow the Contrails switch now, and again
         // whenever the app's own re-tint method runs.
         (if (switchId != 0) real.findViewById<View>(switchId) else null)?.let { applyTint(it, sw, slider) }
-        Log.i("effects row injected after Contrails (on=$checked intensity=$intensity)")
+        Log.i("effects row injected after Contrails (on=$checked intensity=$intensity style=${binder.initialStyle()} styleRow=${styleRow != null})")
+    }
+
+    /**
+     * TEMPORARY style picker. A fresh copy of the scenes layout's slider header (icon + title, the
+     * app's own ListItem style), relabelled "Smoke style: B — billowy"; a tap cycles A -> B -> C -> A
+     * and writes the pref (read live by the renderer). Throws if the layout is not as expected.
+     */
+    private fun buildStyleRow(inflater: LayoutInflater, scenesLayout: Int, sliderId: Int, iconPx: Int, binder: SmokeRowBinder): View {
+        val scenes = inflater.inflate(scenesLayout, null, false)
+        val slider = scenes.findViewById<View>(sliderId) ?: throw IllegalStateException("slider missing in a fresh scenes layout")
+        val sp = slider.parent as? ViewGroup ?: throw IllegalStateException("slider has no parent")
+        val row = sp.getChildAt(sp.indexOfChild(slider) - 1) ?: throw IllegalStateException("slider header row missing")
+        val label = firstOfType(row) { it is TextView } as? TextView ?: throw IllegalStateException("no label in the header row")
+        sp.removeView(row)
+        row.id = View.generateViewId()
+        row.tag = TAG_STYLE
+        row.isSaveEnabled = false
+        (firstOfType(row) { it is ImageView } as? ImageView)?.setImageDrawable(ChimneyIcon(iconPx))
+        row.layoutParams = (row.layoutParams as? LinearLayout.LayoutParams)
+            ?.let { LinearLayout.LayoutParams(it) }
+            ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        label.text = SmokeRowBinder.styleLabel(binder.initialStyle())
+        row.isClickable = true
+        row.setOnClickListener {
+            val st = binder.cycleStyle()
+            label.text = SmokeRowBinder.styleLabel(st)
+            Log.i("smoke style picked: ${SmokeRowBinder.styleName(st)}")
+        }
+        return row
+    }
+
+    /**
+     * TEMPORARY style picker. The Effects screen already has rows from an earlier module build (hot
+     * reload) without the style row: add it after that build's slider and take over the switch so
+     * the new row follows it. Main thread.
+     */
+    private fun addStyleRowToExisting(parent: ViewGroup, app: Application) {
+        if (parent.findViewWithTag<View>(TAG_STYLE) != null) return
+        val row = parent.findViewWithTag<View>(TAG_ROW) ?: return
+        val slider = parent.findViewWithTag<View>(TAG_SLIDER) ?: return
+        val header = parent.findViewWithTag<View>(TAG_HEADER)
+        val sw = firstOfType(row) { it is CompoundButton } as? CompoundButton ?: return
+        val res = row.context.resources
+        val scenesLayout = id(res, "scenes_layout", "layout")
+        val sliderId = id(res, "advanced_settings_tree_amount_slider", "id")
+        if (scenesLayout == 0 || sliderId == 0) return
+        val iconPx = ((firstOfType(row) { it is ImageView } as? ImageView)?.drawable?.intrinsicWidth?.takeIf { it > 0 })
+            ?: (24 * res.displayMetrics.density).toInt()
+        val binder = SmokeRowBinder(prefsOf(app))
+        val style = try {
+            buildStyleRow(LayoutInflater.from(row.context), scenesLayout, sliderId, iconPx, binder)
+        } catch (e: Throwable) {
+            Log.w("smoke style row not built (existing rows)", e); return
+        }
+        style.visibility = if (binder.sliderVisible(sw.isChecked)) View.VISIBLE else View.GONE
+        parent.addView(style, parent.indexOfChild(slider) + 1)
+        sw.setOnCheckedChangeListener { _, c ->
+            binder.onChecked(c)
+            val vis = if (binder.sliderVisible(c)) View.VISIBLE else View.GONE
+            header?.visibility = vis
+            slider.visibility = vis
+            style.visibility = vis
+        }
+        Log.i("smoke style row added to rows from an earlier module build")
     }
 
     private fun prefsOf(app: Application): SharedPreferences =

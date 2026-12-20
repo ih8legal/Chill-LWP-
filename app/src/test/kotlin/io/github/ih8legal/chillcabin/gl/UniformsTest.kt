@@ -10,8 +10,8 @@ import kotlin.math.abs
 
 class UniformsTest {
     private val pl = Placement(0.4f, 0.3f, 0.65f, 1f)
-    private fun params(amount: Float = 0.5f, height: Float = 0.25f, lean: Float = 0f, turb: Float = 0.5f) =
-        SmokeParams(amount, height, 1f, lean, turb, 0.2f, floatArrayOf(0.9f, 0.9f, 0.9f))
+    private fun params(amount: Float = 0.5f, height: Float = 0.25f, lean: Float = 0f, turb: Float = 0.5f, snow: Float = 0f) =
+        SmokeParams(amount, height, 1f, lean, turb, 0.2f, floatArrayOf(0.9f, 0.9f, 0.9f), snow)
     /** Base at tile-local y = 0.36; up = -1 as in the app (tile-local +y points down the screen). */
     private fun q(w: Float = 3f, p: SmokeParams = params(), sky: Float = 2f, up: Float = -1f) =
         Uniforms.quadRect(w, 0.36f, up, sky, pl, p)
@@ -102,5 +102,55 @@ class UniformsTest {
         val p = params(lean = 1f); val r = q(p = p)
         val c = Uniforms.baseColumn(3f, pl, p, r)
         assertTrue(c[0] > 0f && c[0] < 1f); assertTrue(c[1] > 0f)
+    }
+
+    @Test fun snowWidensTheColumn() {
+        // SmokeModel used to say snow with thickness 1.3, which baseHalf capped at 1: no wider on device.
+        val dry = params(lean = 0f, turb = 0.3f); val snowy = params(lean = 0f, turb = 0.3f, snow = 1f)
+        val rd = q(p = dry); val rs = q(p = snowy)
+        val cd = Uniforms.baseColumn(3f, pl, dry, rd); val cs = Uniforms.baseColumn(3f, pl, snowy, rs)
+        val bd = cd[1] * (rd[2] - rd[0]); val bs = cs[1] * (rs[2] - rs[0])
+        assertEquals(1f + Uniforms.SNOW_WIDEN, bs / bd, 1e-4f)
+        assertEquals(1.35f, bs / bd, 0.01f)
+        assertTrue("quad grows with it", rs[2] - rs[0] > rd[2] - rd[0])
+    }
+
+    /**
+     * TEMPORARY style picker: the quad must contain every style's alpha at every height. Worst cases
+     * are written out from the shaders (SmokeShader.FRAG_A/B/C) with every noise at 0 or 1, in
+     * model units, independently of Uniforms.styleHalfExtent.
+     */
+    @Test fun paddedRectContainsEveryStyle() {
+        for (lean in floatArrayOf(-1f, -0.6f, 0f, 0.6f, 1f)) for (turb in floatArrayOf(0f, 0.5f, 1f))
+            for (snow in floatArrayOf(0f, 1f)) for (height in floatArrayOf(0.05f, 0.33f)) for (w in floatArrayOf(3f, 2244f)) {
+                val p = params(lean = lean, turb = turb, snow = snow, height = height)
+                val r = Uniforms.quadRect(w, 0.36f, -1f, w, pl, p)
+                val c = Uniforms.baseColumn(w, pl, p, r)
+                val qw = r[2] - r[0]; val hp = abs(r[3] - r[1])
+                val cx = r[0] + c[0] * qw; val bh = c[1] * qw; val span = c[2] * qw
+                val s = Uniforms.swirl(turb)
+                var k = 0
+                while (k <= 20) {
+                    val h = k / 20f; k++
+                    // A: centre L h^2 + (2 sw + 2 h) hw, edge warp 0.5 sw hw, side 0 at d = 1
+                    val swA = s * (1f - 0.35f * snow) * h
+                    val hwA = bh * (1f + 4f * h)
+                    val a = Triple(span * h * h, (2f * swA + 2f * h + 0.5f * swA + 1f) * hwA, "A")
+                    // B: centre L h^2 + 1.1 sw h hw (sw = 0.6 + 0.6 swirl'), profile 0 at |dx| = 1 / 0.85
+                    val hwB = bh * (1f + 7.5f * h)
+                    val swB = 0.6f + 0.6f * s * (1f - 0.35f * snow)
+                    val b = Triple(span * h * h, (1.1f * swB * h + 1f / 0.85f) * hwB, "B")
+                    // C: centre L (0.5 / 0.45) h^1.6 + 0.09 sw h (plume heights), side 0 at |dx| = 1 / 0.65
+                    val hwC = bh * 0.8f * (1f + 5.5f * h)
+                    val swC = s * (1f - 0.35f * snow)
+                    val cc = Triple(span * (0.5f / 0.45f) * Math.pow(h.toDouble(), 1.6).toFloat(),
+                        0.09f * swC * h * hp + hwC / 0.65f, "C")
+                    for ((centre, ext, name) in listOf(a, b, cc)) {
+                        val m = "$name lean=$lean turb=$turb snow=$snow height=$height w=$w h=$h"
+                        assertTrue("left $m", cx + centre - ext >= r[0] - 1e-4f * qw)
+                        assertTrue("right $m", cx + centre + ext <= r[2] + 1e-4f * qw)
+                    }
+                }
+            }
     }
 }

@@ -20,4 +20,25 @@ class SmokeRowBinder(private val prefs: SharedPreferences) {
 
     /** The intensity slider only makes sense while the smoke is on. */
     fun sliderVisible(checked: Boolean): Boolean = checked
+
+    // TEMPORARY style picker: the "Smoke style" row under the slider (same visibility rule).
+    fun initialStyle(): Int = styleOf(prefs.getInt(Keys.SMOKE_STYLE, Defaults.SMOKE_STYLE))
+
+    /** Tap: A -> B -> C -> A. Writes the pref and returns the new style. */
+    fun cycleStyle(): Int {
+        val next = (initialStyle() + 1) % STYLE_COUNT
+        prefs.edit().putInt(Keys.SMOKE_STYLE, next).apply()
+        return next
+    }
+
+    companion object {
+        const val STYLE_COUNT = 3
+        private val NAMES = arrayOf("A \u2014 current", "B \u2014 billowy", "C \u2014 wispy trail")
+
+        fun styleOf(v: Int): Int = if (v in 0 until STYLE_COUNT) v else Defaults.SMOKE_STYLE
+
+        fun styleName(style: Int): String = NAMES[styleOf(style)]
+
+        fun styleLabel(style: Int): String = "Smoke style: " + styleName(style)
+    }
 }
