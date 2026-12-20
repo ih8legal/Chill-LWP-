@@ -29,6 +29,8 @@ class Throttled<T>(private val intervalMs: Long, private val clockMs: () -> Long
     private var at = 0L
     private var cached: T? = null
 
+    /** Synchronized: one instance is shared by every GL thread (wallpaper engine and previews). */
+    @Synchronized
     @Suppress("UNCHECKED_CAST")
     fun value(): T {
         val now = clockMs()

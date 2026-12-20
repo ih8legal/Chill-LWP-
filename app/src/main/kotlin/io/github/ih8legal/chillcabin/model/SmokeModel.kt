@@ -106,6 +106,8 @@ class Smoother(val seconds: Float) {
         val c = cur
         if (c == null || seconds <= 0f) { cur = target; return target }
         if (dtSec <= 0f) return c
+        // Settled: hand back the target itself, so the steady state (most frames) allocates nothing.
+        if (c === target || close(c, target)) { cur = target; return target }
         val a = (1.0 - Math.exp(-dtSec / (0.95 * seconds.toDouble()))).toFloat()
         fun l(x: Float, y: Float) = x + (y - x) * a
         val n = SmokeParams(l(c.amount, target.amount), l(c.height, target.height),
@@ -115,4 +117,13 @@ class Smoother(val seconds: Float) {
         cur = n
         return n
     }
+
+    private fun close(a: SmokeParams, b: SmokeParams): Boolean {
+        fun n(x: Float, y: Float) = Math.abs(x - y) <= EPS
+        return n(a.amount, b.amount) && n(a.height, b.height) && n(a.thickness, b.thickness) &&
+            n(a.lean, b.lean) && n(a.turbulence, b.turbulence) && n(a.fogBlend, b.fogBlend) &&
+            n(a.tint[0], b.tint[0]) && n(a.tint[1], b.tint[1]) && n(a.tint[2], b.tint[2])
+    }
+
+    private companion object { const val EPS = 1e-4f }
 }

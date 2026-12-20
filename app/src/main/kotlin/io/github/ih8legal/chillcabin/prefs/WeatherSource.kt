@@ -61,7 +61,7 @@ class WeatherSource(
     private val now: () -> LocalDateTime = { LocalDateTime.now() },
 ) {
     private class Raw(
-        val tempC: Float?, val seasonKey: Int?, val hemisphere: Int,
+        val tempC: Float?, val hemisphere: Int,
         val raining: Boolean, val snowing: Boolean, val precipMm: Float, val fog: Float,
         val windKph: Float, val windFromDeg: Float,
         val sunrise: Float, val sunset: Float, val systemTime: Float?, val liveClock: Boolean, val manualMinutes: Int?,
@@ -83,10 +83,9 @@ class WeatherSource(
             !r.liveClock && r.manualMinutes != null -> r.manualMinutes / 60f
             else -> n.hour + n.minute / 60f
         }
-        val season = when (r.seasonKey) {
-            0 -> Season.SPRING; 1 -> Season.SUMMER; 2 -> Season.AUTUMN; 3 -> Season.WINTER
-            else -> WeatherMath.seasonFromDate(n.dayOfYear, n.toLocalDate().isLeapYear, r.hemisphere)
-        }
+        // Date + hemisphere, as the app does with autoSeason. current_season is never written by
+        // 1.2.7.6 (only read), so a value left by an older version would pin the season.
+        val season = WeatherMath.seasonFromDate(n.dayOfYear, n.toLocalDate().isLeapYear, r.hemisphere)
         return WeatherSnapshot(
             tempC = r.tempC, season = season, windKph = r.windKph, windFromDeg = r.windFromDeg,
             raining = r.raining, snowing = r.snowing, precipMm = r.precipMm, fog = r.fog,
@@ -109,19 +108,23 @@ class WeatherSource(
         val vis = (int(Keys.VISIBILITY, 100) ?: 100).coerceIn(0, 100)
         val fog = if (code in FOG) 1f else (100 - vis) / 100f
 
+        // Both modes reduce to the app's signed east-west wind (anchors.md 5) and share one sign
+        // convention: positive -> from 270, negative -> from 90. Which way positive leans on screen
+        // is still to be confirmed on a device (the "wind raw" debug line).
         val windKph: Float; val windFrom: Float
         if (live) {
-            windKph = (strFloat(Keys.WIND_KPH) ?: 0f).coerceAtLeast(0f)
-            windFrom = strFloat(Keys.WIND_DEGREE) ?: 0f
+            val kph = (strFloat(Keys.WIND_KPH) ?: 0f).coerceAtLeast(0f)
+            val deg = strFloat(Keys.WIND_DEGREE) ?: 0f
+            val en = kph * Math.cos(Math.toRadians(deg.toDouble())).toFloat()
+            windKph = abs(en)
+            windFrom = if (en >= 0f) 270f else 90f
         } else {
             val w = (int(Keys.WIND_MANUAL, 0) ?: 0).coerceIn(-66, 66)
             windKph = abs(w) / 65f * 50f
-            // Sign is east-west: positive blows toward the east (from 270), negative toward the west (from 90). Guess, see report.
             windFrom = if (w >= 0) 270f else 90f
         }
         return Raw(
             tempC = if (live) WeatherMath.parseTemp(str(Keys.TEMPERATURE_TEXT)) else null,
-            seasonKey = int(Keys.CURRENT_SEASON, -1)?.takeIf { it in 0..3 },
             hemisphere = int(Keys.HEMISPHERE, 1) ?: 1,
             raining = raining, snowing = snowing, precipMm = precipMm, fog = fog,
             windKph = windKph, windFromDeg = windFrom,

@@ -32,7 +32,11 @@ class SmokeRenderer {
     private val i1 = IntArray(1)
     private val i4 = IntArray(4)
 
-    private companion object { const val PERIOD = 20f }
+    companion object {
+        private const val PERIOD = 20f
+        /** Amounts at or below this draw nothing. */
+        const val NO_SMOKE = 0.003f
+    }
 
     fun create(): Boolean {
         val vs = compile(GLES20.GL_VERTEX_SHADER, SmokeShader.VERT) ?: return false
@@ -70,7 +74,7 @@ class SmokeRenderer {
         mvp: FloatArray, tileW: Float, tileH: Float,
         pl: Placement, p: SmokeParams, timeSec: Float,
     ) {
-        if (program == 0 || p.amount <= 0.003f || mvp.size < 16) return
+        if (program == 0 || p.amount <= NO_SMOKE || mvp.size < 16) return
         val m5 = Math.abs(mvp[5]); if (m5 < 1e-6f) return
         Uniforms.quadRect(tileW, tileH, 2f / m5, pl, p, rect)
         Uniforms.baseColumn(tileW, pl, p, rect, col)

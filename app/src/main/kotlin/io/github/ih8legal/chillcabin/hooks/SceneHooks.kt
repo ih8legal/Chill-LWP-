@@ -278,15 +278,6 @@ object SceneHooks {
         val w = dp.tileWidth
         if (!(w > 0f) || !w.isFinite()) return
 
-        // MVP readback: once per frame, at the draw point. The mountain program is current and
-        // `loc` was just uploaded with S × T(last tile) (anchors.md 2d).
-        GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, s.i1, 0)
-        val prog = s.i1[0]
-        if (prog == 0) return
-        GLES20.glGetUniformfv(prog, loc, s.mvp, 0)
-        val h = TileMath.tileHeight(s.mvp)
-        if (h.isNaN()) return
-
         val now = System.nanoTime()
         val tgt = s.target
         if (tgt == null || now - s.targetAtNs >= TARGET_REFRESH_NS || now < s.targetAtNs) {
@@ -298,7 +289,19 @@ object SceneHooks {
             e.logWindOnce(snap.windKph, snap.windFromDeg, p.lean)
         }
         s.clock.tick(now, s.frozen)
+        // The smoother keeps ticking (allocation-free once settled) so the plume can ramp up later.
         val p = s.smoother.step(s.target!!, s.clock.dtSec)
+        // Nothing to draw: skip the GL readback entirely (warm days are smoke-free most of the time).
+        if (p.amount <= SmokeRenderer.NO_SMOKE && s.target!!.amount <= SmokeRenderer.NO_SMOKE) return
+
+        // MVP readback: once per frame, at the draw point. The mountain program is current and
+        // `loc` was just uploaded with S × T(last tile) (anchors.md 2d).
+        GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, s.i1, 0)
+        val prog = s.i1[0]
+        if (prog == 0) return
+        GLES20.glGetUniformfv(prog, loc, s.mvp, 0)
+        val h = TileMath.tileHeight(s.mvp)
+        if (h.isNaN()) return
 
         if (!s.loggedFirstDraw) {
             s.loggedFirstDraw = true

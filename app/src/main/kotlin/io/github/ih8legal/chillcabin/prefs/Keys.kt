@@ -15,7 +15,7 @@ object Keys {
     const val WIND_DEGREE = "wind_degree"                // String float deg, live
     const val WIND_MANUAL = "windStrengthKey"            // Int -66..66, manual
     const val VISIBILITY = "visibility_normalized_key"   // Int 0..100, 100 = clear
-    const val CURRENT_SEASON = "current_season"          // Int 0 spring,1 summer,2 autumn,3 winter
+    const val CURRENT_SEASON = "current_season"          // Int 0..3; never written by 1.2.7.6, so not read (season is computed)
     const val HEMISPHERE = "hemisphere"                  // Int, -1 = southern
     const val SUNRISE = "sunriseTimeFloatKey"            // Float hours
     const val SUNSET = "sunsetTimeFloatKey"              // Float hours

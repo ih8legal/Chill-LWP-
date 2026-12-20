@@ -16,16 +16,18 @@ package io.github.ih8legal.chillcabin.model
 data class Placement(val x: Float, val y: Float, val depth: Float, val scale: Float)
 
 object Placements {
+    // Constructed once: forScene runs on every layerBind. First guesses — tune from device screenshots.
+    private val FUJI_FOREST = Placement(x = 0.35f, y = 0.30f, depth = 0.65f, scale = 1.0f) // scene 0, near layer 4
+    private val HIGH_PEAKS = Placement(x = 0.60f, y = 0.28f, depth = 0.65f, scale = 1.0f)  // scene 1, near layer 4
+    private val JAGGED = Placement(x = 0.45f, y = 0.32f, depth = 0.65f, scale = 1.0f)      // scene 2, near layer 4
+    private val FUJI_LAKE = Placement(x = 0.70f, y = 0.25f, depth = 0.35f, scale = 0.9f)   // scene 10, near layer 1
+
     /** Only scenes with a procedural tree line (0, 1, 2, 10) get a cabin; everything else is null. */
     fun forScene(sceneId: Int): Placement? = when (sceneId) {
-        // first guess — tune from device screenshots
-        0 -> Placement(x = 0.35f, y = 0.30f, depth = 0.65f, scale = 1.0f)   // Fuji Forest, near layer 4
-        // first guess — tune from device screenshots
-        1 -> Placement(x = 0.60f, y = 0.28f, depth = 0.65f, scale = 1.0f)   // High Peaks, near layer 4
-        // first guess — tune from device screenshots
-        2 -> Placement(x = 0.45f, y = 0.32f, depth = 0.65f, scale = 1.0f)   // Jagged, near layer 4
-        // first guess — tune from device screenshots
-        10 -> Placement(x = 0.70f, y = 0.25f, depth = 0.35f, scale = 0.9f)  // Fuji Lake, near layer 1
+        0 -> FUJI_FOREST
+        1 -> HIGH_PEAKS
+        2 -> JAGGED
+        10 -> FUJI_LAKE
         else -> null
     }
 }
