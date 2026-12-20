@@ -11,6 +11,8 @@ val cfgXposedApiMin: Int = providers.gradleProperty("xposed.api.min").get().toIn
 val cfgXposedApiTarget: Int = providers.gradleProperty("xposed.api.target").get().toInt()
 val versionNameProvider = providers.gradleProperty("version.name")
 val versionCodeProvider = providers.gradleProperty("version.code").map(String::toInt)
+// Unique per build (CI passes -Pbuild.id=<git SHA>); part of the resolver cache key.
+val buildIdProvider = providers.gradleProperty("build.id").orElse("dev")
 
 android {
     namespace = "io.github.ih8legal.chillcabin"
@@ -29,6 +31,7 @@ android {
         versionName = versionNameProvider.get()
 
         buildConfigField("String", "TARGET_PACKAGE", "\"$cfgTargetPackage\"")
+        buildConfigField("String", "BUILD_ID", "\"${buildIdProvider.get()}\"")
 
     }
 

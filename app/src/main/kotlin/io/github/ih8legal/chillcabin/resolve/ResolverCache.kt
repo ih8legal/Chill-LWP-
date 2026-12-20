@@ -11,8 +11,9 @@ import java.io.File
  * unit-test classpath via testImplementation).
  */
 class ResolverCache(private val dir: File) {
-    fun key(appVersionCode: Long, lastUpdate: Long, moduleVersionCode: Int): String =
-        "$appVersionCode:$lastUpdate:$moduleVersionCode"
+    /** [buildId] is unique per module build (git SHA in CI), so a rebuilt module never reads an older build's result. */
+    fun key(appVersionCode: Long, lastUpdate: Long, moduleVersionCode: Int, buildId: String): String =
+        "$appVersionCode:$lastUpdate:$moduleVersionCode:$buildId"
 
     fun load(key: String): ResolvedTargets? {
         val f = file()

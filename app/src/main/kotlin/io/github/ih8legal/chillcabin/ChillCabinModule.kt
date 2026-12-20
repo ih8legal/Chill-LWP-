@@ -193,7 +193,7 @@ class ChillCabinModule : XposedModule() {
         val info = app.packageManager.getPackageInfo(app.packageName, 0)
         // Device-protected storage, so a start before first unlock can still read the cache.
         val cache = ResolverCache(File(app.applicationInfo.deviceProtectedDataDir))
-        val key = cache.key(info.longVersionCode, info.lastUpdateTime, BuildConfig.VERSION_CODE)
+        val key = cache.key(info.longVersionCode, info.lastUpdateTime, BuildConfig.VERSION_CODE, BuildConfig.BUILD_ID)
         cache.load(key)?.let {
             Log.i("targets from cache for ${info.versionName} (${info.longVersionCode})")
             return it

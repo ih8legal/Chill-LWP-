@@ -35,7 +35,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -Pversion.name=ci-${{ github.run_number }}-${GITHUB_SHA::7}
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug -Pversion.name=ci-${{ github.run_number }}-${GITHUB_SHA::7} -Pbuild.id=${{ github.sha }}
 
       - name: Show module metadata
         run: |

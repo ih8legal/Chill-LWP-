@@ -19,15 +19,58 @@ object Resolver {
     private const val VIEW = "android.view.View"
     private const val MATERIAL_SWITCH_ARRAY = "com.google.android.material.materialswitch.MaterialSwitch[]"
 
+    private const val LIBRARY = "dexkit"
+    private const val ALREADY_OPENED = "already opened by ClassLoader"
+    private const val MAX_ALIASES = 32
+
+    private val UnsatisfiedLinkError.alreadyOpened: Boolean
+        get() = message?.contains(ALREADY_OPENED) == true
+
+    /**
+     * After a hot reload the module runs in a new class loader, but libdexkit.so is still held by the
+     * old one, so System.loadLibrary fails with "already opened by ClassLoader". As in PixelInjector,
+     * load the same file again under an alias path ("/data/./app/...") that the linker treats as a
+     * new library for this loader. Logs which path was used.
+     */
     private val nativeLoadFailure: String? by lazy {
         try {
-            System.loadLibrary("dexkit")
+            System.loadLibrary(LIBRARY)
+            Log.i("libdexkit loaded (loadLibrary)")
             null
         } catch (e: UnsatisfiedLinkError) {
-            "libdexkit.so failed to load: ${e.message}"
+            loadUnderAlias(e)
         } catch (e: Throwable) {
             "libdexkit.so failed to load: ${e.javaClass.simpleName}: ${e.message}"
         }
+    }
+
+    private fun loadUnderAlias(first: UnsatisfiedLinkError): String? {
+        val fail = "libdexkit.so failed to load: ${first.message}"
+        if (!first.alreadyOpened) return fail
+        val path = try {
+            val m = ClassLoader::class.java.getDeclaredMethod("findLibrary", String::class.java)
+            m.isAccessible = true
+            m.invoke(Resolver::class.java.classLoader, LIBRARY) as? String
+        } catch (e: Throwable) {
+            Log.w("libdexkit alias: findLibrary failed: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        } ?: return "$fail (no library path for an alias)"
+        val root = path.indexOf('/', 1).takeIf { it > 0 } ?: return "$fail (unusable path $path)"
+        val head = path.substring(0, root)
+        val tail = path.substring(root)
+        for (depth in 1..MAX_ALIASES) {
+            val alias = head + "/.".repeat(depth) + tail
+            try {
+                System.load(alias)
+                Log.i("libdexkit loaded under alias $alias (already opened by a previous class loader)")
+                return null
+            } catch (e: UnsatisfiedLinkError) {
+                if (!e.alreadyOpened) return "libdexkit.so alias $alias failed: ${e.message}"
+            } catch (e: Throwable) {
+                return "libdexkit.so alias $alias failed: ${e.javaClass.simpleName}: ${e.message}"
+            }
+        }
+        return "$fail (all $MAX_ALIASES aliases already opened)"
     }
 
     /**

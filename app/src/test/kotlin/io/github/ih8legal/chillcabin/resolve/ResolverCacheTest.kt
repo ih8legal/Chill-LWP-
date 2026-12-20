@@ -35,29 +35,38 @@ class ResolverCacheTest {
 
     @Test fun savedTargetsLoadBack() {
         val c = ResolverCache(tmp.newFolder())
-        val k = c.key(10200710L, 5L, 3)
+        val k = c.key(10200710L, 5L, 3, "b1")
         c.save(k, full())
         assertEquals(full(), c.load(k))
     }
 
     @Test fun keyChangesWithAppVersion() = assertNotEquals(
-        ResolverCache(tmp.root).key(1, 2, 3), ResolverCache(tmp.root).key(9, 2, 3))
+        ResolverCache(tmp.root).key(1, 2, 3, "b1"), ResolverCache(tmp.root).key(9, 2, 3, "b1"))
 
     @Test fun keyChangesWithLastUpdate() = assertNotEquals(
-        ResolverCache(tmp.root).key(1, 2, 3), ResolverCache(tmp.root).key(1, 9, 3))
+        ResolverCache(tmp.root).key(1, 2, 3, "b1"), ResolverCache(tmp.root).key(1, 9, 3, "b1"))
 
     @Test fun keyChangesWithModuleVersion() = assertNotEquals(
-        ResolverCache(tmp.root).key(1, 2, 3), ResolverCache(tmp.root).key(1, 2, 9))
+        ResolverCache(tmp.root).key(1, 2, 3, "b1"), ResolverCache(tmp.root).key(1, 2, 9, "b1"))
+
+    @Test fun keyChangesWithBuildId() = assertNotEquals(
+        ResolverCache(tmp.root).key(1, 2, 3, "abc123"), ResolverCache(tmp.root).key(1, 2, 3, "def456"))
+
+    @Test fun otherBuildIsAMiss() {
+        val c = ResolverCache(tmp.newFolder())
+        c.save(c.key(1, 2, 3, "abc123"), full())
+        assertNull(c.load(c.key(1, 2, 3, "def456")))
+    }
 
     @Test fun staleKeyIsAMiss() {
         val c = ResolverCache(tmp.newFolder())
-        c.save(c.key(1, 2, 3), full())
-        assertNull(c.load(c.key(1, 2, 4)))
+        c.save(c.key(1, 2, 3, "b1"), full())
+        assertNull(c.load(c.key(1, 2, 4, "b1")))
     }
 
     @Test fun missingOptionalStillCached() {
         val c = ResolverCache(tmp.newFolder())
-        val k = c.key(1, 2, 3)
+        val k = c.key(1, 2, 3, "b1")
         val t = full(optional = false)
         c.save(k, t)
         assertNotNull(c.load(k))
@@ -66,14 +75,14 @@ class ResolverCacheTest {
 
     @Test fun oneFeatureCompleteStillCached() {
         val c = ResolverCache(tmp.newFolder())
-        val k = c.key(1, 2, 3)
+        val k = c.key(1, 2, 3, "b1")
         c.save(k, full(effects = false))
         assertNotNull(c.load(k))
     }
 
     @Test fun missingRequiredNotCached() {
         val c = ResolverCache(tmp.newFolder())
-        val k = c.key(1, 2, 3)
+        val k = c.key(1, 2, 3, "b1")
         c.save(k, full().copy(layerDraw = null))
         assertNull(c.load(k))
     }
@@ -86,14 +95,14 @@ class ResolverCacheTest {
 
     @Test fun notCachedWhenErrors() {
         val c = ResolverCache(tmp.newFolder())
-        val k = c.key(1, 2, 3)
+        val k = c.key(1, 2, 3, "b1")
         c.save(k, full().copy(errors = listOf("landscapeSetup: IllegalStateException: x")))
         assertNull(c.load(k))
     }
 
     @Test fun notCachedWithoutResources() {
         val c = ResolverCache(tmp.newFolder())
-        val k = c.key(1, 2, 3)
+        val k = c.key(1, 2, 3, "b1")
         c.save(k, full().copy(resourcesUsed = false))
         assertNull(c.load(k))
     }
