@@ -415,7 +415,7 @@ object SceneHooks {
          */
         @Synchronized
         fun noteWeather(w: WeatherSnapshot, intensity: Int) {
-            val sum = weatherSummary(w, intensity)
+            val sum = SceneHooks.weatherSummary(w, intensity)
             weatherSummary = sum
             if (sum == loggedSummary) return
             val now = SystemClock.elapsedRealtime()
