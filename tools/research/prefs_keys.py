@@ -100,7 +100,8 @@ for k, r in M.items():
             key = str(kv[1])
         dflt = ''
         if len(regs) > 2 and regs[2] in val:
-            dflt = ' default=' + str(val[regs[2]][1])
+            label = 'value' if m.group(2).startswith('put') else 'default'
+            dflt = ' %s=%s' % (label, val[regs[2]][1])
         if key_pat and not key_pat.search(key):
             continue
         print('%s->%s %s %s%s %s%s' % (k[0], k[1], off, m.group(2), m.group(3), key, dflt))

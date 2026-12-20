@@ -74,8 +74,8 @@ android {
     }
 
     // One shared key for every build, so any build installs over any other. CI supplies it from
-    // GitHub secrets; with nothing supplied (a fresh clone, a fork pull request) the default debug
-    // key is used and the build still works.
+    // GitHub secrets; with nothing supplied (a fresh clone, a fork pull request) debug builds use
+    // the default debug key, and release builds come out unsigned.
     signingConfigs {
         val keystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull
         if (!keystorePath.isNullOrBlank()) {
