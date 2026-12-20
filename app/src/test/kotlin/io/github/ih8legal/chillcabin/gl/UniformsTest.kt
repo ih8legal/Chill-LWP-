@@ -6,6 +6,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class UniformsTest {
     private val pl = Placement(0.4f, 0.3f, 0.65f, 1f)
@@ -27,7 +28,7 @@ class UniformsTest {
         val p = params(lean = 0.7f); val out = FloatArray(4)
         Uniforms.quadRect(3f, 0.36f, -1f, 2f, pl, p, out)
         assertArrayEquals(q(3f, p), out, 0f)
-        val c = FloatArray(3); Uniforms.baseColumn(3f, pl, p, out, c)
+        val c = FloatArray(4); Uniforms.baseColumn(3f, pl, p, out, c)
         assertArrayEquals(Uniforms.baseColumn(3f, pl, p, out), c, 0f)
     }
 
@@ -59,17 +60,42 @@ class UniformsTest {
         assertEquals(n[2], l[2], 1e-6f); assertTrue(l[0] < n[0])
     }
 
-    @Test fun paddedRectContainsColumnPlusMaxOffsets() {
+    @Test fun paddedRectContainsColumnPlusMaxSway() {
         for (lean in floatArrayOf(-1f, -0.5f, 0f, 0.5f, 1f)) for (turb in floatArrayOf(0f, 0.5f, 1f)) {
             val p = params(lean = lean, turb = turb); val r = q(p = p)
             val c = Uniforms.baseColumn(3f, pl, p, r)
             val topCentre = c[0] + c[2]
             val topHalf = c[1] * Uniforms.TOP_WIDEN
-            val wob = Uniforms.WOBBLE * turb
-            assertTrue("left lean=$lean turb=$turb", topCentre - topHalf - wob > 0f)
-            assertTrue("right lean=$lean turb=$turb", topCentre + topHalf + wob < 1f)
-            assertTrue(c[0] - topHalf - wob > 0f && c[0] + topHalf + wob < 1f)
+            // the shader swings the centre by up to SWAY * swirl top half-widths at the top
+            val sway = Uniforms.SWAY * Uniforms.swirl(turb) * topHalf
+            assertTrue("left lean=$lean turb=$turb", topCentre - topHalf - sway > 0f)
+            assertTrue("right lean=$lean turb=$turb", topCentre + topHalf + sway < 1f)
+            assertTrue(c[0] - topHalf - sway > 0f && c[0] + topHalf + sway < 1f)
         }
+    }
+
+    @Test fun swirlIsAlwaysSomeAndGrowsWithTurbulence() {
+        assertTrue(Uniforms.swirl(0f) >= 0.5f)
+        assertTrue(Uniforms.swirl(1f) > Uniforms.swirl(0.3f))
+        assertEquals(1f, Uniforms.swirl(5f), 0f) // clamped
+    }
+
+    @Test fun thinColumn() {
+        // Device report: the column was ~250 px wide on a 2244 px-tall phone whose near tile is
+        // J = 2244 px wide. Base width must be about a quarter of the old 0.03 * 2 * 1.2 * J.
+        val tileW = 2244f
+        val p = params(lean = 0f, turb = 0f) // thickness 1 -> factor 1.2
+        val r = Uniforms.quadRect(tileW, 0f, -1f, tileW, pl, p)
+        val c = Uniforms.baseColumn(tileW, pl, p, r)
+        val baseWidthPx = 2f * c[1] * (r[2] - r[0])
+        assertEquals(0.25f * 0.03f * 2f * 1.2f * tileW, baseWidthPx, 1f)
+        assertTrue("widens gently", Uniforms.TOP_WIDEN in 2f..3.5f)
+    }
+
+    @Test fun aspectIsQuadWidthOverHeight() {
+        val p = params(lean = 0.5f); val r = q(p = p)
+        val c = Uniforms.baseColumn(3f, pl, p, r)
+        assertEquals((r[2] - r[0]) / abs(r[3] - r[1]), c[3], 1e-5f)
     }
 
     @Test fun baseColumnInsideQuad() {

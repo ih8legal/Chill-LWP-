@@ -67,6 +67,11 @@ class SmokeModelTest {
         val n = p(snap(day = 0f)).amount; val d = p(snap(day = 1f)).amount
         assertTrue(n > 0f && n < d)
     }
+    @Test fun nightIsAFaintWisp() {
+        // Device feedback: night at 0.45 x day read as a pale pillar; halved to 0.22 x day.
+        val n = p(snap(day = 0f), 600, 60).amount; val d = p(snap(day = 1f), 600, 60).amount
+        assertEquals(0.22f, n / d, 0.005f)
+    }
     @Test fun heightCapped() = assertTrue(p(snap()).height <= 0.33f)
     @Test fun paramsEquality() = assertEquals(p(snap()), p(snap()))
 

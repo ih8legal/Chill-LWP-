@@ -25,6 +25,13 @@ class TileMathTest {
         assertTrue(TileMath.localYForScreenFraction(FloatArray(4), 0.5f).isNaN())
     }
 
+    @Test fun screenXFraction() {
+        // clip_x = 0.5*x - 1: local x 2 is clip 0 = the middle of the screen; x 3 is 3/4 across.
+        assertEquals(0.5f, TileMath.screenXFraction(mvp(0.5f, -1f, -1f, 0f), 2f), 1e-6f)
+        assertEquals(0.75f, TileMath.screenXFraction(mvp(0.5f, -1f, -1f, 0f), 3f), 1e-6f)
+        assertTrue(TileMath.screenXFraction(FloatArray(16), 1f).isNaN())
+    }
+
     @Test fun upFollowsM5() {
         assertEquals(1f, TileMath.up(mvp(1f, 0.5f, 0f, 0f)), 0f)
         assertEquals(-1f, TileMath.up(mvp(1f, -0.5f, 0f, 0f)), 0f)
