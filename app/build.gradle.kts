@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
 }
@@ -20,7 +22,7 @@ abstract class SourceTreeHash : ValueSource<String, SourceTreeHash.Params> {
 
     override fun obtain(): String {
         val root = parameters.root.get().asFile
-        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val md = MessageDigest.getInstance("SHA-256")
         root.walkTopDown().filter { it.isFile }
             .map { it.relativeTo(root).invariantSeparatorsPath to it }
             .sortedBy { it.first }
@@ -30,7 +32,7 @@ abstract class SourceTreeHash : ValueSource<String, SourceTreeHash.Params> {
                 md.update(f.readBytes())
                 md.update(0.toByte())
             }
-        return "dev-" + md.digest().take(8).joinToString("") { "%02x".format(it) }
+        return "dev-" + md.digest().take(8).joinToString("") { b -> "%02x".format(b) }
     }
 }
 
