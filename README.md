@@ -12,16 +12,35 @@ none.
 
 - Temperature drives the amount. Cold: thick smoke. Cool: medium, with bumps in the morning and
   evening. Warm: only thin wisps at breakfast, lunch and supper.
-- Wind leans and stretches the plume, rain and snow flatten it, fog and light level tint it.
+- Wind leans and stretches the plume. Rain thins and shortens it; snow makes it fuller and
+  steadier. Fog and light level tint it.
 - With manual weather (no live temperature) it follows the season instead.
 - Battery saver freezes the smoke in place.
 - In the app's Effects screen, after Contrails, there is a **Chimney Smoke** switch and a
   **Smoke intensity** slider (0 to 100).
 
+## When you won't see smoke
+
+The switch is on and intensity is 60 by default. How much smoke there is depends on temperature
+and time of day, so an empty sky is often correct:
+
+- **Cold (5 °C or below):** smoke all day.
+- **Cool (8 to 15 °C):** medium, heavier in the morning (about 06:00 to 08:30) and evening
+  (about 18:00 to 19:30).
+- **Warm (18 °C or above):** only thin wisps around 07:00 to 08:00, 12:00 to 13:00 and 18:00 to
+  19:00. Nothing at other times.
+- Between those bands (5 to 8 °C, 15 to 18 °C) it blends from one to the next.
+- **No live temperature** (manual weather, or before the first fetch): it follows the season from
+  the date and your hemisphere. Winter behaves like cold, spring and autumn like cool, summer like
+  warm (meal-time wisps only).
+- **Night:** the plume is fainter, down to about 45 % of its daytime amount.
+- **Scenes:** only Mount Fuji (Forest), Mount Fuji (Lake), High Peaks and Jagged Mountains.
+- The switch off, or intensity 0, shows nothing.
+
 ## Requirements
 
 - LSPosed (or a manager) supporting libxposed API 102.
-- Chill Live Wallpaper (`com.chilllive.chillwallpaperproject`). Tested target: 1.2.7.6.
+- Chill Live Wallpaper (`com.chilllive.chillwallpaperproject`). Researched against 1.2.7.6 (not yet run on a device).
   Other versions are resolved again at first start; features that cannot be found switch off with a
   log line.
 
@@ -31,7 +50,8 @@ none.
    (https://github.com/ih8legal/Chill-LWP-/actions) and download the APK artifact.
 2. Install the APK.
 3. Enable **Chill Cabin** in the LSPosed manager. The scope is fixed to the wallpaper app.
-4. Force-stop Chill Live Wallpaper, or re-apply the wallpaper, so the module loads.
+4. Re-apply the wallpaper (or reboot) so the module loads. Force-stopping Chill Live Wallpaper
+   also works, but it resets the live wallpaper, so you must then apply it again.
 
 Signing: CI signs with the shared signing key when the `KEYSTORE_*` repository secrets exist, and
 with a debug key otherwise. Switching between the two requires one uninstall, then install and
@@ -44,12 +64,13 @@ Build (CI does this on every push): `./gradlew :app:testDebugUnitTest :app:assem
 Nothing below has been seen running yet; please send the logcat with any report.
 
 1. Install the APK, enable **Chill Cabin** in LSPosed (scope is fixed to Chill Live Wallpaper),
-   then force-stop the wallpaper app (or reboot) so the module loads.
+   then re-apply the wallpaper or reboot so the module loads. (Force-stopping the app also works
+   but resets the live wallpaper; apply it again afterwards.)
 2. Start a capture: `adb logcat -s ChillCabin`. Expect `ChillCabin loaded …`, then
    `targets resolved by DexKit …` (first start) or `targets from cache …`, then
    `smoke hooks installed (6)`.
 3. Open each wooded scene in turn (Fuji Forest, Fuji Lake, High Peaks, Jagged). Each should log
-   `scene <id> … placement=true` and, once, `first draw …`. A thin plume should rise from behind
+   `scene <id> … placement=true` and, once smoke is actually drawn, `first draw …`. A thin plume should rise from behind
    the nearest trees. Switch to Dunes or Monoliths: the plume disappears (`placement=false`).
 4. Swipe across the home-screen pages: the plume must stay pinned to the same spot on the hills
    (it scrolls with the nearest layer) and repeat seamlessly across the layer tiles.
