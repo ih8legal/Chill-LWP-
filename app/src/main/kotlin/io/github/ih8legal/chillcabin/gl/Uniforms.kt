@@ -4,9 +4,11 @@ import io.github.ih8legal.chillcabin.model.Placement
 import io.github.ih8legal.chillcabin.model.SmokeParams
 
 /**
- * Pure geometry for the plume quad in TILE-LOCAL model space: origin = bottom-left of the layer tile,
- * x in [0,tileW], y in [0,tileH]. The tile's own MVP (S x T(tile), as read back after layerDraw)
- * places the quad, so tile origin is deliberately NOT part of these functions.
+ * Pure geometry for the plume quad in TILE-LOCAL model space: x in [0,tileW] across the layer tile.
+ * In the app tile-local y = 0 is the TOP edge of the hill image and +y points DOWN the screen, so the
+ * caller passes the base's local y (TileMath.localYForScreenFraction) and the local direction that
+ * points up the screen ([up] = sign(mvp[5]), −1 in the app). The tile's own MVP (S x T(tile), as read
+ * back after layerDraw) places the quad, so tile origin is deliberately NOT part of these functions.
  */
 object Uniforms {
     /** Half-width of the base column as a fraction of the tile width, before [Placement.scale]. */
@@ -35,24 +37,26 @@ object Uniforms {
     }
 
     /**
-     * Writes x0, y0, x1, y1 into [out] (tile-local). Chimney base at (pl.x*tileW, pl.y*tileH).
+     * Writes x0, y0, x1, y1 into [out] (tile-local). Chimney base at (pl.x*tileW, [baseY]); y0 is
+     * always the base and y1 the top (y1 = baseY + up·h), so y1 < y0 when [up] = −1. The shader maps
+     * y0 → uv.y 0 and y1 → uv.y 1 either way (uRect.w is signed) and culling is off in the app.
      * [skyH] is the visible sky height in model units (caller: 2 / |mvp[5]|); height is capped at a
      * third of it. Lean extends the quad toward the drift side (with turbulence > 0 the other edge also moves slightly, since padding scales with width). Padded so alpha is ~0 at every
      * edge. No allocation.
      */
-    fun quadRect(tileW: Float, tileH: Float, skyH: Float, pl: Placement, p: SmokeParams, out: FloatArray) {
+    fun quadRect(tileW: Float, baseY: Float, up: Float, skyH: Float, pl: Placement, p: SmokeParams, out: FloatArray) {
         val cx = pl.x * tileW
-        val by = pl.y * tileH
+        val by = baseY
         val h = plumeHeight(skyH, p)
         val w = width(tileW, pl, p, h)
         val hw = baseHalf(tileW, pl, p) * TOP_WIDEN
         val pad = WOBBLE * p.turbulence.coerceIn(0f, 1f) * w + MARGIN * hw
         if (p.lean > 0f) { out[0] = cx - hw - pad; out[2] = out[0] + w } else { out[2] = cx + hw + pad; out[0] = out[2] - w }
-        out[1] = by; out[3] = by + h
+        out[1] = by; out[3] = by + (if (up < 0f) -h else h)
     }
 
-    fun quadRect(tileW: Float, tileH: Float, skyH: Float, pl: Placement, p: SmokeParams): FloatArray =
-        FloatArray(4).also { quadRect(tileW, tileH, skyH, pl, p, it) }
+    fun quadRect(tileW: Float, baseY: Float, up: Float, skyH: Float, pl: Placement, p: SmokeParams): FloatArray =
+        FloatArray(4).also { quadRect(tileW, baseY, up, skyH, pl, p, it) }
 
     /**
      * Writes [centreU, halfWidthU(base), signed leanSpanU] into [out]: base column centre, base
@@ -61,7 +65,7 @@ object Uniforms {
     fun baseColumn(tileW: Float, pl: Placement, p: SmokeParams, rect: FloatArray, out: FloatArray) {
         val w = rect[2] - rect[0]
         val cx = pl.x * tileW
-        val span = reach(rect[3] - rect[1], p)
+        val span = reach(Math.abs(rect[3] - rect[1]), p)
         out[0] = (cx - rect[0]) / w
         out[1] = baseHalf(tileW, pl, p) / w
         out[2] = (if (p.lean >= 0f) span else -span) / w

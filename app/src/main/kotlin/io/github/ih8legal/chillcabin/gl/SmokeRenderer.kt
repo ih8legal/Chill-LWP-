@@ -12,10 +12,11 @@ import java.nio.ByteOrder
  *
  * Signatures (consumed by Task 8):
  * - `create(): Boolean` in the context's onSurfaceCreated; false + log on compile/link failure.
- * - `draw(mvp, tileW, tileH, pl, p, timeSec)`: right after the app's 4th layerDraw of the near layer.
+ * - `draw(mvp, tileW, baseY, pl, p, timeSec)`: right after the app's 4th layerDraw of the near layer.
  *   [mvp] is the 16-float column-major MVP of ONE tile (S x T(tile), read back after layerDraw). The
- *   quad is built in TILE-LOCAL coordinates (origin = tile bottom-left, [tileW] x [tileH] model
- *   units) and that MVP places it, so no tile x/y is passed. Sky height = 2/|mvp[5]|. Call once per
+ *   quad is built in TILE-LOCAL coordinates (x across [tileW]; [baseY] = the chimney base's local y
+ *   from TileMath.localYForScreenFraction) and that MVP places it, so no tile x/y is passed. The plume
+ *   grows toward the top of the screen (local sign(mvp[5])). Sky height = 2/|mvp[5]|. Call once per
  *   tile that should carry a plume. [timeSec] is wrapped internally (period 20 s, seamless).
  *   No allocation; all GL state changed is restored.
  * - `release()` deletes GL objects; `forget()` drops handles without GL calls (after context loss).
@@ -71,12 +72,12 @@ class SmokeRenderer {
     }
 
     fun draw(
-        mvp: FloatArray, tileW: Float, tileH: Float,
+        mvp: FloatArray, tileW: Float, baseY: Float,
         pl: Placement, p: SmokeParams, timeSec: Float,
     ) {
         if (program == 0 || p.amount <= NO_SMOKE || mvp.size < 16) return
         val m5 = Math.abs(mvp[5]); if (m5 < 1e-6f) return
-        Uniforms.quadRect(tileW, tileH, 2f / m5, pl, p, rect)
+        Uniforms.quadRect(tileW, baseY, if (mvp[5] < 0f) -1f else 1f, 2f / m5, pl, p, rect)
         Uniforms.baseColumn(tileW, pl, p, rect, col)
         val t = ((timeSec % PERIOD) + PERIOD) % PERIOD
 

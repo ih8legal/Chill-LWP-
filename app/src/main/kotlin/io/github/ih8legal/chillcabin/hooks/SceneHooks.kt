@@ -312,14 +312,15 @@ object SceneHooks {
         val prog = s.i1[0]
         if (prog == 0) return
         GLES20.glGetUniformfv(prog, loc, s.mvp, 0)
-        val h = TileMath.tileHeight(s.mvp)
-        if (h.isNaN()) return
+        // Placement.y is a screen fraction from the top; m13 is the same for every tile (shift moves x only).
+        val baseY = TileMath.localYForScreenFraction(s.mvp, pl.y)
+        if (baseY.isNaN()) return
 
         if (!s.loggedFirstDraw) {
             s.loggedFirstDraw = true
             Log.d(
                 "first draw renderer=${id(s)} surface=${s.surfaceW}x${s.surfaceH} layer=${dp.nearLayer} " +
-                    "tiles=${dp.tileCount} w=$w h=$h m0=${s.mvp[0]} m5=${s.mvp[5]} m12=${s.mvp[12]} m13=${s.mvp[13]} " +
+                    "tiles=${dp.tileCount} w=$w baseY=$baseY screenY=${pl.y} up=${TileMath.up(s.mvp)} m0=${s.mvp[0]} m5=${s.mvp[5]} m12=${s.mvp[12]} m13=${s.mvp[13]} " +
                     "amount=${p.amount} frozen=${s.frozen}",
             )
         }
@@ -329,7 +330,7 @@ object SceneHooks {
         val last = dp.tileX(n - 1)
         for (k in 0 until n) {
             TileMath.shift(s.mvp, dp.tileX(k) - last, s.tileMvp)
-            if (TileMath.tileVisible(s.tileMvp, w, pl.x)) smoke.draw(s.tileMvp, w, h, pl, p, s.clock.timeSec)
+            if (TileMath.tileVisible(s.tileMvp, w, pl.x)) smoke.draw(s.tileMvp, w, baseY, pl, p, s.clock.timeSec)
         }
     }
 
