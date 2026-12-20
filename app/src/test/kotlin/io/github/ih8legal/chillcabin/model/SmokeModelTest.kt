@@ -82,6 +82,12 @@ class SmokeModelTest {
         }
         assertTrue(abs(to.amount - prev) <= 0.05f * abs(to.amount - from.amount) + 1e-4f)
     }
+    @Test fun convergedSmootherStopsAllocating() {
+        val s = Smoother(1f); val a = p(snap(), 600, 0); val b = p(snap(), 600, 100)
+        s.step(a, 1f)
+        repeat(200) { s.step(b, 0.1f) }
+        assertSame(b, s.step(b, 0.016f))
+    }
     @Test fun smootherLargeStepNoOvershoot() {
         val s = Smoother(5f); val a = p(snap(), 600, 0); val b = p(snap(), 600, 100)
         s.step(a, 1f); assertTrue(s.step(b, 1000f).amount <= b.amount + 1e-6f)

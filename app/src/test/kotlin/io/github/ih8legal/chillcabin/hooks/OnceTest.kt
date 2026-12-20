@@ -45,6 +45,17 @@ class OnceTest {
         assertEquals(7, t.value())
     }
 
+    @Test fun throttledIsSafeAcrossThreads() {
+        // Shared by several GL threads: concurrent first callers must not race the read.
+        val reads = AtomicInteger(); val go = CountDownLatch(1)
+        val t = Throttled(60_000L, { 0L }) { Thread.sleep(100); reads.incrementAndGet() }
+        val out = arrayOfNulls<Int>(8)
+        val threads = (0 until 8).map { i -> Thread { go.await(); out[i] = t.value() }.apply { start() } }
+        go.countDown(); threads.forEach { it.join() }
+        assertEquals(1, reads.get())
+        assertTrue(out.all { it == 1 })
+    }
+
     @Test fun dexApksKeepsBaseAndDexSplits() {
         val sel = DexApks.select(listOf("/a/base.apk", "/a/split_config.en.apk", "/a/split_feature.apk", "/a/base.apk")) {
             it.endsWith("feature.apk")

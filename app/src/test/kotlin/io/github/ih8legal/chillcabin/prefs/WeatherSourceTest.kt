@@ -1,6 +1,7 @@
 package io.github.ih8legal.chillcabin.prefs
 
 import io.github.ih8legal.chillcabin.model.Season
+import io.github.ih8legal.chillcabin.model.SmokeModel
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDateTime
@@ -21,9 +22,12 @@ class WeatherSourceTest {
         val p = FakePrefs().apply { edit().putInt(Keys.HEMISPHERE, -1).apply() }
         assertEquals(Season.WINTER, src(p).snapshot().season)
     }
-    @Test fun currentSeasonKeyWinsWhenPresent() {
+    @Test fun staleCurrentSeasonKeyIsIgnored() {
+        // 1.2.7.6 never writes current_season; a value left by an older version must not pin the season.
         val p = FakePrefs().apply { edit().putInt(Keys.CURRENT_SEASON, 3).apply() }
-        assertEquals(Season.WINTER, src(p).snapshot().season)
+        assertEquals(Season.SUMMER, src(p).snapshot().season)
+        val south = FakePrefs().apply { edit().putInt(Keys.CURRENT_SEASON, 1).putInt(Keys.HEMISPHERE, -1).apply() }
+        assertEquals(Season.WINTER, src(south).snapshot().season)
     }
     @Test fun liveTemperatureReadInCelsius() {
         val p = FakePrefs().apply { edit().putBoolean(Keys.LIVE_WEATHER, true).putString(Keys.TEMPERATURE_TEXT, "-3.50").apply() }
@@ -65,9 +69,27 @@ class WeatherSourceTest {
         assertEquals(1f, src(FakePrefs().apply { edit().putInt(Keys.WEATHER_CODE, 1135).apply() }).snapshot().fog, 0f)
         assertEquals(0.4f, src(FakePrefs().apply { edit().putInt(Keys.VISIBILITY, 60).apply() }).snapshot().fog, 0.001f)
     }
+    private fun liveWind(kph: String, deg: String) = src(FakePrefs().apply {
+        edit().putBoolean(Keys.LIVE_WEATHER, true).putString(Keys.WIND_KPH, kph).putString(Keys.WIND_DEGREE, deg).apply()
+    }).snapshot()
+
+    @Test fun liveWindUsesAppEastWestComponent() {
+        // App (anchors.md 5): signed east-west wind = kph * cos(rad(deg)); same sign convention as manual.
+        val n = liveWind("20.0", "0.0"); assertEquals(20f, n.windKph, 0.01f); assertEquals(270f, n.windFromDeg, 0.01f)
+        val s = liveWind("20.0", "180.0"); assertEquals(20f, s.windKph, 0.01f); assertEquals(90f, s.windFromDeg, 0.01f)
+        val e = liveWind("20.0", "90.0"); assertEquals(0f, e.windKph, 0.01f)
+        val w = liveWind("20.0", "270.0"); assertEquals(0f, w.windKph, 0.01f)
+        val d = liveWind("20.0", "60.0"); assertEquals(10f, d.windKph, 0.01f); assertEquals(270f, d.windFromDeg, 0.01f)
+    }
+    @Test fun liveWindLeanMatchesManualSign() {
+        val lean0 = SmokeModel.params(liveWind("20.0", "0.0"), 600, 60).lean
+        val lean90 = SmokeModel.params(liveWind("20.0", "90.0"), 600, 60).lean
+        val manualPos = SmokeModel.params(src(FakePrefs().apply { edit().putInt(Keys.WIND_MANUAL, 26).apply() }).snapshot(), 600, 60).lean
+        assertTrue("lean0=$lean0", lean0 > 0.5f)
+        assertEquals(0f, lean90, 0.01f)
+        assertEquals(Math.signum(manualPos), Math.signum(lean0), 0f)
+    }
     @Test fun windLiveAndManual() {
-        val live = FakePrefs().apply { edit().putBoolean(Keys.LIVE_WEATHER, true).putString(Keys.WIND_KPH, "20.0").putString(Keys.WIND_DEGREE, "270.0").apply() }
-        val l = src(live).snapshot(); assertEquals(20f, l.windKph, 0.01f); assertEquals(270f, l.windFromDeg, 0.01f)
         val man = FakePrefs().apply { edit().putInt(Keys.WIND_MANUAL, -65).putString(Keys.WIND_KPH, "99").apply() }
         val m = src(man).snapshot(); assertEquals(50f, m.windKph, 0.01f)
         assertEquals(90f, m.windFromDeg, 0.01f)
