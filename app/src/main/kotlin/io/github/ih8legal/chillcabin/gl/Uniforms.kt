@@ -17,13 +17,15 @@ object Uniforms {
      * side on a 2244 px phone: a thin wisp (v6 used 0.03, a ~250 px pillar on the device).
      */
     private const val BASE_HALF = 0.0075f
-    /** The column's half-width at the top relative to the base: widens gently with height. */
-    const val TOP_WIDEN = 3.2f
+    /** The column's half-width at the top relative to the base: widens as it rises (v7: 3.2). */
+    const val TOP_WIDEN = 5.0f
     /** Extra reach, as a fraction of plume height, toward the drift side at |lean| = 1. */
     private const val LEAN_REACH = 0.45f
     /** Max sideways swing of the centre line at the top, in top half-widths, at swirl 1. */
     const val SWAY = 2.0f
-    private const val MARGIN = 0.4f // of the top half-width, each side: covers the shader's edge warp (0.3 * swirl)
+    /** Max sideways meander of the whole column at the top, in top half-widths (any wind, even calm). */
+    const val MEANDER = 2.0f
+    private const val MARGIN = 0.6f // of the top half-width, each side: covers the shader's edge warp (0.5 * swirl)
 
     /** Swirl strength passed to the shader (uP.z): calm air still curls (0.55), a gale is ragged (1). */
     fun swirl(turbulence: Float): Float = 0.55f + 0.45f * turbulence.coerceIn(0f, 1f)
@@ -36,8 +38,8 @@ object Uniforms {
 
     private fun reach(h: Float, p: SmokeParams) = Math.abs(p.lean.coerceIn(-1f, 1f)) * LEAN_REACH * h
 
-    /** Padding on each side of the top column: the shader's sway plus a margin. */
-    private fun pad(hwTop: Float, p: SmokeParams) = hwTop * (SWAY * swirl(p.turbulence) + MARGIN)
+    /** Padding on each side of the top column: the shader's sway and meander plus a margin. */
+    private fun pad(hwTop: Float, p: SmokeParams) = hwTop * (SWAY * swirl(p.turbulence) + MEANDER + MARGIN)
 
     /**
      * Writes x0, y0, x1, y1 into [out] (tile-local). Chimney base at (pl.x*tileW, [baseY]); y0 is

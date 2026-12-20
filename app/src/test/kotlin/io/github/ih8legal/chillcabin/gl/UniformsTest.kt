@@ -66,8 +66,8 @@ class UniformsTest {
             val c = Uniforms.baseColumn(3f, pl, p, r)
             val topCentre = c[0] + c[2]
             val topHalf = c[1] * Uniforms.TOP_WIDEN
-            // the shader swings the centre by up to SWAY * swirl top half-widths at the top
-            val sway = Uniforms.SWAY * Uniforms.swirl(turb) * topHalf
+            // the shader swings the centre by up to SWAY * swirl + MEANDER top half-widths at the top
+            val sway = (Uniforms.SWAY * Uniforms.swirl(turb) + Uniforms.MEANDER) * topHalf
             assertTrue("left lean=$lean turb=$turb", topCentre - topHalf - sway > 0f)
             assertTrue("right lean=$lean turb=$turb", topCentre + topHalf + sway < 1f)
             assertTrue(c[0] - topHalf - sway > 0f && c[0] + topHalf + sway < 1f)
@@ -89,7 +89,7 @@ class UniformsTest {
         val c = Uniforms.baseColumn(tileW, pl, p, r)
         val baseWidthPx = 2f * c[1] * (r[2] - r[0])
         assertEquals(0.25f * 0.03f * 2f * 1.2f * tileW, baseWidthPx, 1f)
-        assertTrue("widens gently", Uniforms.TOP_WIDEN in 2f..3.5f)
+        assertTrue("widens as it rises", Uniforms.TOP_WIDEN in 4f..6f)
     }
 
     @Test fun aspectIsQuadWidthOverHeight() {

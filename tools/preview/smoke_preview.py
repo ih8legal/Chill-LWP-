@@ -7,15 +7,17 @@ Ports, line for line, the module's pure maths and fragment shader:
   - Uniforms.quadRect/baseColumn (gl/Uniforms.kt)
   - SmokeShader.FRAG             (gl/SmokeShader.kt): hash, vnoise, column, fades, tint
 and composites the premultiplied plume onto a phone screenshot with the app's blend
-(GL_ONE, GL_ONE_MINUS_SRC_ALPHA). Two versions are kept side by side: "v6" (the shader as of
-version.code 6, the look in the user's screenshot) and "v7" (the current one).
+(GL_ONE, GL_ONE_MINUS_SRC_ALPHA). Versions kept: "v6", "v7" (the look in the v7 device screenshot)
+and "v8" (the current shader; frag_v8 is SmokeShader.FRAG, change both together).
+The port is calibrated against the device (calibrate()): the v7 device screenshot shows ~1.9x the
+port's plume (luminance lift; an alpha fit gives ~2.6).
 
 Screen geometry (anchors.md §2d/§3, dk0.b0 bytecode): world units are pixels, orthoM(0, I, J, 0),
 every near-layer tile is O[i] = J wide in portrait (the hill bitmap is scaled to the screen height),
 and the tile origin is x = -N0 + scroll*parallax wrapped into (-J, 0]; N0 = (J - I)/2 for scenes 0
 and 10, 0.3 J for scene 1, 0.1 J for scene 2.
 
-Run:  python3 -I tools/preview/smoke_preview.py SCREENSHOT OUT_DIR
+Run:  python3 -I tools/preview/smoke_preview.py SCREENSHOT REF_SCREENSHOT OUT_DIR
 """
 import math
 import os
@@ -32,24 +34,34 @@ def smoke_params(version, temp_c=0.5, daylight=0.0, twilight=0.0, wind_kph=5.0, 
                  intensity=60, fog=0.0):
     base = 1.0 if temp_c <= 5.0 else None  # the preview only needs the "cold" band
     assert base is not None
-    night_floor = 0.45 if version == "v6" else 0.22
+    night_floor, day_top = {"v6": (0.45, 1.0), "v7": (0.22, 1.0)}.get(version, (NIGHT_V8, DAY_V8))
     d = min(max(daylight, 0.0), 1.0)
-    amount = base * (intensity / 100.0) * (night_floor + (1.0 - night_floor) * d)
+    amount = base * (intensity / 100.0) * (night_floor + (day_top - night_floor) * d)
     mag = 1.0 - math.exp(-max(0.0, wind_kph) / 16.0)
     lean = mag * (-math.sin(math.radians(wind_from)))
-    height = 0.33 * (0.6 + 0.4 * min(amount, 1.0)) * (1.0 - 0.3 * mag)
+    if version in ("v6", "v7"):
+        height = 0.33 * (0.6 + 0.4 * min(amount, 1.0)) * (1.0 - 0.3 * mag)
+    else:  # v8: height follows the stove (intensity * base), not the night dimming
+        lvl = min(base * intensity / 100.0, 1.0)
+        height = 0.33 * (0.8 + 0.2 * lvl) * (1.0 - 0.25 * mag)
     turb = 0.2 + 0.6 * min(max(wind_kph / 40.0, 0.0), 1.0)
-    night, day, twi = (0.25, 0.28, 0.38), (0.85, 0.85, 0.88), (0.95, 0.70, 0.50)
+    night = (0.25, 0.28, 0.38) if version in ("v6", "v7") else NIGHT_TINT_V8
+    day, twi = (0.85, 0.85, 0.88), (0.95, 0.70, 0.50)
     tw = min(max(twilight, 0.0), 1.0) * 0.6
     tint = [(night[i] + (day[i] - night[i]) * d) * (1 - tw) + twi[i] * tw for i in range(3)]
     return dict(amount=min(amount, 1.0), height=min(0.33, height), thickness=1.0,
                 lean=max(-1.0, min(1.0, lean)), turbulence=turb, fog=min(max(fog, 0.0), 1.0), tint=tint)
 
 
+# v8 SmokeModel night / day amount factors (lerp by daylight)
+NIGHT_V8, DAY_V8 = 0.30, 0.45
+NIGHT_TINT_V8 = (0.32, 0.36, 0.46)  # moonlit: paler than v7 (0.25, 0.28, 0.38)
+
 # ----------------------------------------------------------------------------- geometry (Uniforms.kt)
 CONST = {
     "v6": dict(BASE_HALF=0.03, TOP_WIDEN=2.5, LEAN_REACH=0.45, WOBBLE=0.25, MARGIN=0.1),
-    "v7": dict(BASE_HALF=0.0075, TOP_WIDEN=3.2, LEAN_REACH=0.45, SWAY=2.0, MARGIN=0.4),
+    "v7": dict(BASE_HALF=0.0075, TOP_WIDEN=3.2, LEAN_REACH=0.45, SWAY=2.0, MEANDER=0.0, MARGIN=0.4),
+    "v8": dict(BASE_HALF=0.0075, TOP_WIDEN=5.0, LEAN_REACH=0.45, SWAY=2.0, MEANDER=2.0, MARGIN=0.6),
 }
 
 
@@ -71,7 +83,7 @@ def quad_and_column(version, tile_w, base_y, up, sky_h, pl_x, pl_scale, p):
         w = w0 / (1 - 2 * c["WOBBLE"] * t)
         pad = c["WOBBLE"] * t * w + c["MARGIN"] * hw
     else:
-        pad = hw * (c["SWAY"] * swirl_v7(t) + c["MARGIN"])
+        pad = hw * (c["SWAY"] * swirl_v7(t) + c["MEANDER"] + c["MARGIN"])
         w = 2 * (hw + pad) + reach
     if p["lean"] > 0:
         x0 = cx - hw - pad; x1 = x0 + w
@@ -175,7 +187,53 @@ def frag_v7(u, h, base, P, tint, t):
     return np.stack([c * a for c in col], -1), a
 
 
-FRAG = {"v6": frag_v6, "v7": frag_v7}
+T8 = dict(lo0=0.15, lo1=0.25, soft0=0.22, soft1=0.10, erode_h0=0.1, erode_h1=0.8, erode_lo=0.25, erode_hi=0.75,
+          spread=0.7, edge=1.0, ragged=0.6, fade_in=0.2, fade_lo=0.35, gain=1.4)
+
+
+def frag_v8(u, h, base, P, tint, t):
+    """v8 (version.code 8): v7 plus a whole-column meander, height-growing erosion, a ragged
+    (noise-shifted) top fade and a wider top. Same lattices, rates and periods as v7."""
+    T = T8; C = CONST["v8"]
+    sx = u * F(base[3])
+    sw = F(P[2]) * h
+    wy0 = h * F(1.6) - F(t * 0.1)
+    wx = vnoise(sx * F(1.6) + F(11.3), wy0, 2.0, 16.0)
+    wy = vnoise(sx * F(1.6) + F(5.1), wy0 + F(0.5), 2.0, 16.0)
+    # meander: one slow sideways wave along the whole column, there even in calm air (rate 0.1 -> per 2)
+    mv = vnoise(np.full_like(h, F(3.3)), h * F(1.3) - F(t * 0.1), 2.0, 16.0)
+    qx = sx + (wx - F(0.5)) * F(1.4) * sw
+    qy = h + (wy - F(0.5)) * F(0.6) * sw
+    n1 = vnoise(qx * F(2.5), qy * F(2.5) - F(t * 0.15), 3.0, 16.0)
+    n2 = vnoise((qx * F(0.8) + qy * F(0.6)) * F(8.0) + F(3.7),
+                (qy * F(0.8) - qx * F(0.6)) * F(5.0) - F(t * 0.3), 6.0, 16.0)
+    n3 = vnoise((qx * F(0.8) - qy * F(0.6)) * F(16.0) + F(7.1),
+                (qy * F(0.8) + qx * F(0.6)) * F(10.0) - F(t * 0.6), 12.0, 16.0)
+    n = n1 * F(0.5) + n2 * F(0.32) + n3 * F(0.18)
+    hw = F(base[1]) * (F(1) + F(C["TOP_WIDEN"] - 1) * h)
+    centre = F(base[0]) + F(base[2]) * h * h + ((wx - F(0.5)) * F(2 * C["SWAY"]) * sw
+                                                 + (mv - F(0.5)) * F(2 * C["MEANDER"]) * h) * hw
+    d = np.abs(u - centre + (n2 - F(0.5)) * F(T["edge"]) * sw * hw) / np.maximum(hw, F(1e-4))
+    side = F(1) - smoothstep(0.0, 1.0, d)
+    lo = F(T["lo0"]) + F(T["lo1"]) * h
+    soft = F(T["soft0"]) - F(T["soft1"]) * h
+    dens = smoothstep(0.0, 1.0, (n - lo + soft) / (F(2) * soft))
+    # erosion: fine noise eats holes that grow with height, so the top tears into wisps
+    e = n3 * F(0.6) + n2 * F(0.4)
+    eh = smoothstep(T["erode_h0"], T["erode_h1"], h)
+    dens = dens * (F(1) - eh * (F(1) - smoothstep(T["erode_lo"], T["erode_hi"], e)))
+    # ragged top: the fade-out height is pushed up and down by the coarse noise
+    ht = h + (n1 - F(0.5)) * F(T["ragged"]) * h
+    fade = smoothstep(0.0, T["fade_in"], h) * (F(1) - smoothstep(T["fade_lo"], 1.0, ht))
+    # thins as it spreads: alpha falls as the column widens
+    fade = fade / np.sqrt(F(1) + F(C["TOP_WIDEN"] - 1) * h * F(T["spread"]))
+    a = np.clip(F(P[0]) * F(T["gain"] * (0.5 + 0.5 * P[1])) * fade * side * dens, 0, 1).astype(F)
+    k = F(P[3]) * smoothstep(0.3, 1.0, h)
+    col = [(F(tint[i]) * (1 - k) + F((0.78, 0.80, 0.83)[i]) * k) for i in range(3)]
+    return np.stack([c * a for c in col], -1), a
+
+
+FRAG = {"v6": frag_v6, "v7": frag_v7, "v8": frag_v8}
 
 
 # ----------------------------------------------------------------------------- rendering
@@ -244,57 +302,102 @@ def label(img, text):
     return np.asarray(im).astype(F) / 255
 
 
+def measure_alpha(shot, ref, tint):
+    """Per-pixel plume alpha on the device: least-squares fit of shot = tint*a + ref*(1-a), where
+    `ref` is an earlier screenshot of the same scene without a plume in that region."""
+    den = np.asarray(tint, F)[None, None, :] - ref
+    a = ((shot - ref) * den).sum(-1) / np.maximum((den * den).sum(-1), F(1e-4))
+    a[np.abs(den).sum(-1) < 0.05] = 0
+    return np.clip(a, 0, 1)
+
+
+def calibrate(shot, ref, W, H, origin, pl_x, pl_y, wf, box=(450, 1008, 1000, 1800)):
+    """Device-over-model factor for the v7 port: the plume's summed luminance lift in `box`
+    (x0, x1, y0, y1) on the device (v7 build, night, intensity 100) over the port's, averaged over
+    the 20 s loop, solved for the amount multiplier by bisection (the lift is ~linear below clamp).
+    `measure_alpha` gives a noisier alpha-based fit (~2.6 for the v7 screenshot)."""
+    x0, x1, y0, y1 = box
+    lw = np.array([0.3, 0.59, 0.11], F)
+    clean = shot.copy(); clean[1250:1800, 560:900] = ref[1250:1800, 560:900]
+    target = float(((shot - clean) @ lw)[y0:y1, x0:x1].sum())
+    mask = tree_mask(H, W)
+    p0 = smoke_params("v7", wind_from=wf, intensity=100)
+
+    def lift(k):
+        p = dict(p0, amount=min(1.0, p0["amount"] * k))
+        return np.mean([float(((composite(clean, *render("v7", W, H, origin, pl_x, pl_y, p, t)[:2], mask) - clean)
+                               @ lw)[y0:y1, x0:x1].sum()) for t in np.arange(0.0, 20.0, 4.0)])
+    lo, hi = 0.5, 4.0
+    for _ in range(14):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if lift(mid) < target else (lo, mid)
+    return 0.5 * (lo + hi)
+
+
+def synthetic_day(img):
+    """Recolour the night screenshot into a daylight palette by luminance (white text kept): only
+    a stand-in to judge the day plume against bright sky and dark-green trees."""
+    L = img @ np.array([0.3, 0.59, 0.11], F)
+    t = np.clip((L - 0.08) / 0.22, 0, 1)[..., None]
+    dark, sky = np.array([0.20, 0.33, 0.28], F), np.array([0.66, 0.80, 0.93], F)
+    out = dark + (sky - dark) * t
+    out[L > 0.6] = img[L > 0.6]
+    return out
+
+
 def main():
-    shot, out = sys.argv[1], sys.argv[2]
+    """python3 -I smoke_preview.py SHOT REF OUT_DIR
+    SHOT: device screenshot of the v7 build (night, cold, intensity 100) with the plume on the right;
+    REF: an earlier screenshot of the same scene whose right side has no plume (background + calibration)."""
+    shot_p, ref_p, out = sys.argv[1], sys.argv[2], sys.argv[3]
     os.makedirs(out, exist_ok=True)
-    img = np.asarray(Image.open(shot).convert("RGB")).astype(F) / 255
-    H, W = img.shape[:2]
-    J, I = float(H), float(W)
-    wf = float(os.environ.get("WIND_FROM", "90"))  # the screenshot's plume drifts left
-    p6 = smoke_params("v6", wind_from=wf); p7 = smoke_params("v7", wind_from=wf)
-    print("params v6", p6); print("params v7", p7)
+    shot = np.asarray(Image.open(shot_p).convert("RGB")).astype(F) / 255
+    ref = np.asarray(Image.open(ref_p).convert("RGB")).astype(F) / 255
+    H, W = shot.shape[:2]
+    origin = float(os.environ.get("ORIGIN_W", "-0.625")) * W
+    pl_x, pl_y = float(os.environ.get("PL_X", "0.61")), float(os.environ.get("PL_Y", "0.80"))
+    wf = float(os.environ.get("WIND_FROM", "90"))
+    k = float(os.environ.get("CALIB", "0")) or calibrate(shot, ref, W, H, origin, pl_x, pl_y, wf)
+    print(f"calibration (device / port, v7, luminance lift) = {k:.2f}; alpha-fit cross-check "
+          f"{measure_alpha(shot, ref, (0.25, 0.28, 0.38))[1420:1700, 560:900].sum():.0f} px-alpha on device")
+    clean = shot.copy(); clean[1250:1800, 560:900] = ref[1250:1800, 560:900]
+    mask = tree_mask(H, W)
 
-    # Scene 0 tile origin at default scroll: -N0 = -(J - I)/2 = -0.613 W. The v6 plume in the
-    # screenshot is centred at x ~ 0.155 W, i.e. origin ~ -0.625 W (0.155 - 0.35 * J/I).
-    origin = float(os.environ.get("ORIGIN_W", "-0.625")) * I
-    # Calibration: the lower column in the screenshot has alpha ~0.54 against the night tint, the v6
-    # port gives ~0.30 for the stated inputs (night, intensity 60), so the device draws ~1.8x the
-    # model. Applied to both versions so the comparison is like for like.
-    k = float(os.environ.get("CALIB", "1.8"))
-    p6 = dict(p6, amount=min(1.0, p6["amount"] * k)); p7 = dict(p7, amount=min(1.0, p7["amount"] * k))
-    clean = inpaint_old_plume(img)
-    save(clean, os.path.join(out, "background_cleaned.png"))
-    print(f"tile width J = {J / I:.4f} W; origin {origin / I:+.4f} W; v6 chimney screen x = {(origin + 0.35 * J) / I:.3f}")
+    def frame(ver, t, bg, day=0.0, inten=100):
+        p = smoke_params(ver, wind_from=wf, intensity=inten, daylight=day)
+        p = dict(p, amount=min(1.0, p["amount"] * k))
+        rgb, a, r, c = render(ver, W, H, origin, pl_x, pl_y, p, t)
+        return composite(bg, rgb, a, mask), a * mask, r
 
-    pl_x7 = float(os.environ.get("PL_X", "0.61")); pl_y7 = float(os.environ.get("PL_Y", "0.80"))
-    mask6 = tree_mask(H, W, 0.76, 0.775); mask7 = tree_mask(H, W)
-    rgb6, a6, r6, c6 = render("v6", W, H, origin, 0.35, 0.78, p6, 4.0)
-    before = composite(clean, rgb6, a6, mask6)
-    frames = {}
-    for t in (0.0, 4.0, 10.0):
-        rgb7, a7, r7, c7 = render("v7", W, H, origin, pl_x7, pl_y7, p7, t)
-        frames[t] = composite(clean, rgb7, a7, mask7)
-    print(f"v7 chimney screen x = {c7 / I:.3f} (pl.x={pl_x7}); quad px {tuple(round(v) for v in r7)}; "
-          f"peak alpha {a7.max():.3f} (v6 {a6.max():.3f})")
-    save(before, os.path.join(out, "a_before.png"))
-    save(frames[4.0], os.path.join(out, "b_after.png"))
-    side = np.concatenate([label(img, "device (v6)"), np.ones((H, 12, 3), F),
-                           label(before, "before (v6 port)"), np.ones((H, 12, 3), F),
-                           label(frames[4.0], "after (v7)")], 1)
-    save(side, os.path.join(out, "ab_side_by_side.png"))
-    motion = np.concatenate([label(frames[0.0], "after t=0 s"), np.ones((H, 12, 3), F),
-                             label(frames[10.0], "after t=10 s")], 1)
-    save(motion, os.path.join(out, "c_after_t0_t10.png"))
-    # close-ups of the plume region (2x) for judging the look
-    x_lo, x_hi = int(max(0, c7 - 260)), int(min(W, c7 + 260)); y_lo, y_hi = int(0.45 * H), int(0.82 * H)
-    crops = [label(frames[t][y_lo:y_hi, x_lo:x_hi], f"t={t:g}") for t in (0.0, 4.0, 10.0)]
-    crop = np.concatenate(sum([[c, np.ones((y_hi - y_lo, 6, 3), F)] for c in crops], [])[:-1], 1)
-    crop = np.asarray(Image.fromarray((crop * 255).astype(np.uint8)).resize(
-        (crop.shape[1] * 2 // 2, crop.shape[0] * 2 // 2)), F) / 255
-    save(crop, os.path.join(out, "d_after_closeups.png"))
-    # boosted crop: same frames with the plume alpha x3, to see the shape that the faint look hides
-    rgb7, a7, _, _ = render("v7", W, H, origin, pl_x7, pl_y7, dict(p7, amount=min(1, p7["amount"] * 3)), 4.0)
-    save(composite(clean, rgb7, a7, mask7)[y_lo:y_hi, x_lo:x_hi], os.path.join(out, "e_after_shape_x3.png"))
+    def lum_sum(im, bg):  # plume visibility: summed luminance lift over the plume region
+        return float(((im - bg) @ np.array([0.3, 0.59, 0.11], F))[1000:1800, 450:1008].sum())
+
+    vis = {v: np.mean([lum_sum(frame(v, t, clean)[0], clean) for t in np.arange(0, 20, 2.5)]) for v in ("v7", "v8")}
+    dev = lum_sum(shot, clean)
+    print(f"night visibility (luminance lift): device v7 {dev:.0f}, port v7 {vis['v7']:.0f}, v8 {vis['v8']:.0f} "
+          f"(x{vis['v8'] / vis['v7']:.2f})")
+    for v in ("v7", "v8"):
+        im, a, r = frame(v, 4.0, clean)
+        ys = np.nonzero((a[:, 450:].max(1)) > 0.05)[0]
+        print(f"{v}: quad px {tuple(round(x) for x in r)}, visible y {ys.min()}..{ys.max()} "
+              f"({(ys.max() - ys.min()) / H:.2f} of screen), peak alpha {a.max():.2f}")
+    gap = np.ones((H, 12, 3), F)
+    v7 = frame("v7", 4.0, clean)[0]; v8 = frame("v8", 4.0, clean)[0]
+    save(np.concatenate([label(shot, "device (v7)"), gap, label(v7, "v7 port"), gap, label(v8, "v8")], 1),
+         os.path.join(out, "v8_side_by_side.png"))
+    y0, y1, x0, x1 = 1000, 1800, 480, 1000
+    g = np.ones((y1 - y0, 6, 3), F)
+    tiles = [label(shot[y0:y1, x0:x1], "device v7"), g, label(v7[y0:y1, x0:x1], "v7 port t=4")]
+    for t in (0.0, 10.0):
+        tiles += [g, label(frame("v8", t, clean)[0][y0:y1, x0:x1], f"v8 t={t:g}")]
+    save(np.concatenate(tiles, 1), os.path.join(out, "v8_closeups.png"))
+    day = synthetic_day(clean)
+    tiles = []
+    for v in ("v7", "v8"):
+        for t in (0.0, 10.0):
+            tiles += [label(frame(v, t, day, day=1.0)[0][y0:y1, x0:x1], f"day {v} t={t:g}"), g]
+    tiles += [label(frame("v8", 4.0, day, day=1.0, inten=60)[0][y0:y1, x0:x1], "day v8 int 60")]
+    save(np.concatenate(tiles, 1), os.path.join(out, "v8_day.png"))
 
 
 if __name__ == "__main__":

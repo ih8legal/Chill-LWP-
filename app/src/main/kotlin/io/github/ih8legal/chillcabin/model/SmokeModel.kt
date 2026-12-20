@@ -76,13 +76,21 @@ object SmokeModel {
 
     private val DAY = floatArrayOf(0.85f, 0.85f, 0.88f)
     private val TWILIGHT = floatArrayOf(0.95f, 0.70f, 0.50f)
-    private val NIGHT = floatArrayOf(0.25f, 0.28f, 0.38f)
+    /** Moonlit: paler than v7 (0.25, 0.28, 0.38), which read as barely there against the night trees. */
+    private val NIGHT = floatArrayOf(0.32f, 0.36f, 0.46f)
+
+    /**
+     * Amount factor by light, lerped by daylight. Device v7 (night 0.22, day 1.0) was too faint at
+     * night even at full intensity and day 1.0 would draw a solid white pillar; v8 roughly doubles
+     * the night look (this plus the paler tint, measured in tools/preview) and tames the day.
+     */
+    const val NIGHT_FACTOR = 0.30f
+    const val DAY_FACTOR = 0.45f
 
     fun params(w: WeatherSnapshot, minuteOfDay: Int, intensity: Int): SmokeParams {
         val base = baseAmount(w.tempC, w.season, minuteOfDay)
-        // night is faint and moonlit: amount scales 0.22 (dark) .. 1.0 (day) on top of the tint
-        // (0.45 read as a pale pillar on the device)
-        var amount = base * (intensity.coerceIn(0, 100) / 100f) * lerp(0.22f, 1f, clamp01(w.daylight))
+        val level = base * (intensity.coerceIn(0, 100) / 100f)
+        var amount = level * lerp(NIGHT_FACTOR, DAY_FACTOR, clamp01(w.daylight))
         var thickness = 1f
         var heightMul = 1f
         if (w.raining) { amount *= 0.75f; heightMul *= 0.7f; thickness *= 0.8f } // rain thins and flattens
@@ -91,7 +99,8 @@ object SmokeModel {
         val kph = maxOf(0f, w.windKph)
         val mag = 1f - Math.exp(-kph / 16.0).toFloat()
         val lean = mag * (-Math.sin(Math.toRadians(w.windFromDeg.toDouble())).toFloat())
-        val height = 0.33f * (0.6f + 0.4f * clamp01(amount)) * heightMul * (1f - 0.3f * mag)
+        // height follows the stove (base x intensity), not the night dimming: rises to ~a third of the sky
+        val height = 0.33f * (0.8f + 0.2f * clamp01(level)) * heightMul * (1f - 0.25f * mag)
         var turbulence = 0.2f + 0.6f * clamp01(kph / 40f) // calm = gentle curl, gale = ragged
         if (w.snowing) turbulence *= 0.5f // snow is steadier
         val d = clamp01(w.daylight); val tw = clamp01(w.twilight) * 0.6f

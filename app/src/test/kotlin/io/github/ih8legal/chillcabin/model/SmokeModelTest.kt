@@ -57,8 +57,8 @@ class SmokeModelTest {
     @Test fun intensityScalesAmount() {
         val w = snap(); val base = SmokeModel.baseAmount(0f, WINTER, 600)
         assertEquals(0f, p(w, 600, 0).amount, 0f)
-        assertEquals(base, p(w, 600, 100).amount, 0.001f)
-        assertEquals(0.6f * base, p(w, 600, 60).amount, 0.001f)
+        assertEquals(SmokeModel.DAY_FACTOR * base, p(w, 600, 100).amount, 0.001f)
+        assertEquals(0.6f * SmokeModel.DAY_FACTOR * base, p(w, 600, 60).amount, 0.001f)
     }
     @Test fun coolEveningHeavier() = assertTrue(SmokeModel.baseAmount(10f, AUTUMN, 19 * 60 + 30) > SmokeModel.baseAmount(10f, AUTUMN, 14 * 60))
     @Test fun minuteWraps() = assertEquals(SmokeModel.baseAmount(10f, AUTUMN, 7 * 60), SmokeModel.baseAmount(10f, AUTUMN, -1440 + 7 * 60), 0f)
@@ -68,9 +68,22 @@ class SmokeModelTest {
         assertTrue(n > 0f && n < d)
     }
     @Test fun nightIsAFaintWisp() {
-        // Device feedback: night at 0.45 x day read as a pale pillar; halved to 0.22 x day.
-        val n = p(snap(day = 0f), 600, 60).amount; val d = p(snap(day = 1f), 600, 60).amount
-        assertEquals(0.22f, n / d, 0.005f)
+        // Device v7 (night 0.22 x intensity) was too faint even at full intensity: v8 raises the
+        // night amount ~1.4x (and the moonlit tint), together ~2x the look; the day is tamed to 0.45.
+        val n = p(snap(day = 0f), 600, 100).amount
+        assertEquals(0.30f, n, 0.005f)
+        assertEquals(0.6f * 0.30f, p(snap(day = 0f), 600, 60).amount, 0.005f)
+        assertEquals(0.45f, p(snap(day = 1f), 600, 100).amount, 0.005f)
+    }
+    @Test fun nightTintIsMoonlitNotBlack() {
+        val t = p(snap(day = 0f)).tint
+        assertTrue(t.all { it >= 0.3f }); assertTrue(t[2] > t[0]) // pale, cool
+    }
+    @Test fun heightFollowsStoveNotNight() {
+        // the night dimming must not shorten the plume: same height day and night
+        assertEquals(p(snap(day = 1f)).height, p(snap(day = 0f)).height, 1e-6f)
+        assertTrue(p(snap(day = 0f)).height >= 0.3f) // calm, full: rises to ~a third of the sky
+        assertTrue(p(snap(), 600, 20).height < p(snap(), 600, 100).height)
     }
     @Test fun heightCapped() = assertTrue(p(snap()).height <= 0.33f)
     @Test fun paramsEquality() = assertEquals(p(snap()), p(snap()))
