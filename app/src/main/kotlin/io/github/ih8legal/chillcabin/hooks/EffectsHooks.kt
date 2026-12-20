@@ -297,8 +297,23 @@ object EffectsHooks {
         if (switchId == 0) return
         val src = array.firstOrNull { (it as? View)?.id == switchId } as? View ?: return
         synchronized(injected) {
+            adopt(src.rootView)
             for (i in injected) i.sw.get()?.let { applyTint(src, it, i.slider.get()) }
         }
+    }
+
+    /**
+     * After a hot reload [injected] starts empty while an open Effects screen still shows rows the
+     * old code added: take them over by their tags so a re-tint reaches them. Caller holds the lock.
+     */
+    private fun adopt(root: View?) {
+        if (root == null) return
+        val row = root.findViewWithTag<View>(TAG_ROW) ?: return
+        val sw = firstOfType(row) { it is CompoundButton } as? CompoundButton ?: return
+        injected.removeAll { it.sw.get() == null }
+        if (injected.any { it.sw.get() === sw }) return
+        injected += Injected(sw, root.findViewWithTag<View>(TAG_SLIDER))
+        Log.i("effects row from an earlier module build adopted for re-tint")
     }
 
     /** Copies the Contrails switch's colours to ours, and derives the slider colours from its accent. */

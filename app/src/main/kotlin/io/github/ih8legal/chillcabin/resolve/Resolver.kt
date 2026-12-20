@@ -82,14 +82,17 @@ object Resolver {
         nativeLoadFailure?.let { return ResolvedTargets(errors = listOf(it)) }
         var merged = ResolvedTargets()
         val errors = ArrayList<String>()
+        val optionalErrors = ArrayList<String>()
         for (path in apkPaths.distinct()) {
             try {
-                DexKitBridge.create(path).use { bridge -> merged = merge(merged, resolve(bridge, resources, pkg, errors)) }
+                DexKitBridge.create(path).use { bridge ->
+                    merged = merge(merged, resolve(bridge, resources, pkg, errors, optionalErrors))
+                }
             } catch (e: Throwable) {
                 errors += "$path: ${e.javaClass.simpleName}: ${e.message}"
             }
         }
-        return merged.copy(errors = errors, resourcesUsed = resources != null)
+        return merged.copy(errors = errors, optionalErrors = optionalErrors, resourcesUsed = resources != null)
     }
 
     private fun merge(a: ResolvedTargets, b: ResolvedTargets) = ResolvedTargets(
@@ -110,14 +113,16 @@ object Resolver {
         res: Resources?,
         pkg: String,
         errors: MutableList<String>,
+        optionalErrors: MutableList<String>,
     ): ResolvedTargets {
         // Each target is looked up on its own: an exception costs only that target and is recorded.
-        fun <T> attempt(what: String, block: () -> T?): T? =
+        // Smoke-group failures go to [errors] (block caching); Effects failures to [optionalErrors].
+        fun <T> attempt(what: String, optional: Boolean = false, block: () -> T?): T? =
             try {
                 block()
             } catch (e: Exception) {
                 val msg = "$what: ${e.javaClass.simpleName}: ${e.message}"
-                errors += msg
+                if (optional) optionalErrors += msg else errors += msg
                 Log.w(msg)
                 null
             }
@@ -169,7 +174,7 @@ object Resolver {
 
         // Section 6: Effects fragment.
         val effectsLayout = id("layout", "effects_layout")
-        val createView: MethodData? = attempt("effectsCreateView") {
+        val createView: MethodData? = attempt("effectsCreateView", optional = true) {
             if (effectsLayout == 0) null
             else bridge.findMethod { matcher { usingNumbers(effectsLayout) } }
                 .filter {
@@ -178,7 +183,7 @@ object Resolver {
                 }.singleOrNull()
         }
         val contrailSwitch = id("id", "contrail_switch")
-        val viewCreated: MethodData? = attempt("effectsViewCreated") {
+        val viewCreated: MethodData? = attempt("effectsViewCreated", optional = true) {
             if (createView == null || contrailSwitch == 0) null
             else bridge.findMethod { matcher { usingNumbers(contrailSwitch) } }
                 .filter {
@@ -186,7 +191,7 @@ object Resolver {
                         it.returnTypeName == "void" && it.paramTypeNames == listOf(VIEW)
                 }.singleOrNull()
         }
-        val tint: MethodData? = attempt("switchTint") {
+        val tint: MethodData? = attempt("switchTint", optional = true) {
             bridge.findMethod { matcher { paramTypes(MATERIAL_SWITCH_ARRAY) } }
                 .filter { it.returnTypeName == "void" && it.paramTypeNames == listOf(MATERIAL_SWITCH_ARRAY) }
                 .singleOrNull()

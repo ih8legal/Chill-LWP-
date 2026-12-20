@@ -144,7 +144,8 @@ if land and layer_bind and layer_draw:
         zc = [k for k, r in M.items()
               if any(o == land and n == layer_draw[1] and d == layer_draw[2] for o, n, d in r['invokes'])]
         check('  methods invoking layerDraw (expect the same loop only)', zc)
-    lf = [f for f in C[renderer]['fields'] if f[1] == land]
+        check('  layerBind and layerDraw are called from the same method', [lp] if zc == [lp] else [], required=True)
+    lf = [f for f in C[renderer]['fields'] if f[1] == land] if renderer in C else []
     check('renderer field whose TYPE is the landscape class (reflection by type)', lf)
 
 print('\n== effects screen ==')

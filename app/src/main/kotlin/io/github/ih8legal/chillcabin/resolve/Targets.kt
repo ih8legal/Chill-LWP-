@@ -82,7 +82,9 @@ internal fun resolveType(cl: ClassLoader, name: String): Class<*> {
  * Scroll and scene FieldRefs from the original plan are dropped: anchors.md shows the scene
  * comes from setup's args and the scroll is not needed.
  *
- * [errors] are APK-level failures (DexKit missing, file unreadable) and are never cached.
+ * [errors] are APK-level failures (DexKit missing, file unreadable) and smoke-group lookup
+ * exceptions; a result with any is never cached. [optionalErrors] are Effects lookup exceptions:
+ * logged, but they do not block caching (Effects targets are optional).
  */
 data class ResolvedTargets(
     val renderer: String? = null,
@@ -96,6 +98,7 @@ data class ResolvedTargets(
     val effectsViewCreated: MethodRef? = null,
     val switchTint: MethodRef? = null,
     val errors: List<String> = emptyList(),
+    val optionalErrors: List<String> = emptyList(),
     /** True when real Resources were supplied to the resolve, so resource-based misses are real. */
     val resourcesUsed: Boolean = false,
 ) {
@@ -106,7 +109,7 @@ data class ResolvedTargets(
     val effectsReady: Boolean get() = effectsCreateView != null
 
     /**
-     * Worth caching: no resolver error, real Resources used, and the smoke group complete.
+     * Worth caching: no smoke-group or APK-level error, real Resources used, and the smoke group complete.
      * Effects targets are optional (a miss with Resources present is deterministic).
      */
     val cacheable: Boolean get() = errors.isEmpty() && resourcesUsed && smokeReady

@@ -104,6 +104,15 @@ class WeatherSourceTest {
         val p = FakePrefs().apply { edit().putFloat(Keys.SYSTEM_TIME, 2f).apply() }
         assertEquals(0f, src(p).snapshot().daylight, 0.001f)
     }
+    @Test fun minuteOfDayFollowsEffectiveTime() {
+        assertEquals(12 * 60, src(FakePrefs()).snapshot().minuteOfDay)
+        val sys = FakePrefs().apply { edit().putFloat(Keys.SYSTEM_TIME, 7.5f).apply() }
+        assertEquals(7 * 60 + 30, src(sys).snapshot().minuteOfDay)
+        val manual = FakePrefs().apply { edit().putBoolean(Keys.LIVE_COLORS, false).putInt(Keys.MANUAL_COLOR, 18 * 60 + 15).apply() }
+        val snap = src(manual).snapshot()
+        assertEquals(18 * 60 + 15, snap.minuteOfDay)
+        assertEquals(WeatherMath.daylight(18.25f, 6f, 18f), snap.daylight, 1e-4f)
+    }
     @Test fun seasonMath() {
         assertEquals(Season.WINTER, WeatherMath.seasonFromFraction(0.1f))
         assertEquals(Season.SPRING, WeatherMath.seasonFromFraction(0.3f))

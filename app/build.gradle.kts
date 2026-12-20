@@ -11,8 +11,35 @@ val cfgXposedApiMin: Int = providers.gradleProperty("xposed.api.min").get().toIn
 val cfgXposedApiTarget: Int = providers.gradleProperty("xposed.api.target").get().toInt()
 val versionNameProvider = providers.gradleProperty("version.name")
 val versionCodeProvider = providers.gradleProperty("version.code").map(String::toInt)
-// Unique per build (CI passes -Pbuild.id=<git SHA>); part of the resolver cache key.
-val buildIdProvider = providers.gradleProperty("build.id").orElse("dev")
+
+/** Hash of every file under a directory (paths and contents), so a local build id follows the sources. */
+abstract class SourceTreeHash : ValueSource<String, SourceTreeHash.Params> {
+    interface Params : ValueSourceParameters {
+        val root: DirectoryProperty
+    }
+
+    override fun obtain(): String {
+        val root = parameters.root.get().asFile
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        root.walkTopDown().filter { it.isFile }
+            .map { it.relativeTo(root).invariantSeparatorsPath to it }
+            .sortedBy { it.first }
+            .forEach { (rel, f) ->
+                md.update(rel.toByteArray())
+                md.update(0.toByte())
+                md.update(f.readBytes())
+                md.update(0.toByte())
+            }
+        return "dev-" + md.digest().take(8).joinToString("") { "%02x".format(it) }
+    }
+}
+
+// Unique per build: CI passes -Pbuild.id=<git SHA>; local builds use a hash of app/src/main, so a
+// changed resolver never reads a cache written by an older local build. Part of the resolver cache key.
+val buildIdProvider =
+    providers.gradleProperty("build.id").orElse(
+        providers.of(SourceTreeHash::class) { parameters.root.set(layout.projectDirectory.dir("src/main")) },
+    )
 
 android {
     namespace = "io.github.ih8legal.chillcabin"

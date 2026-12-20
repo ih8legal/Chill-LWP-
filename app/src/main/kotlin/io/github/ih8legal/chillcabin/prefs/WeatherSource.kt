@@ -91,6 +91,7 @@ class WeatherSource(
             raining = r.raining, snowing = r.snowing, precipMm = r.precipMm, fog = r.fog,
             daylight = WeatherMath.daylight(hour, r.sunrise, r.sunset),
             twilight = WeatherMath.twilight(hour, r.sunrise, r.sunset),
+            minuteOfDay = Math.floorMod(Math.round(hour * 60f), 1440),
         )
     }
 

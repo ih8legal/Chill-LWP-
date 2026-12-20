@@ -26,7 +26,6 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.HookHandle
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
-import java.util.TimeZone
 import java.util.WeakHashMap
 
 /**
@@ -63,6 +62,8 @@ object SceneHooks {
         var target: SmokeParams? = null
         var targetAtNs = 0L
         var frozen = false
+        var lastIntensity = -1
+        var intensityChanged = false
         var placement: Placement? = null
         var sceneGen = -1
         var surfaceW = 0
@@ -207,10 +208,17 @@ object SceneHooks {
     /** Landscape object -> scene id, for a hot reload to carry over (only boxed Ints and app objects). */
     fun sceneIds(): Map<Any, Int> = synchronized(scenes) { scenes.entries.associate { it.key to it.value.id } }
 
-    /** After a hot reload: recreate empty state for renderers the old code knew. GL objects come lazily on the next draw. */
+    /**
+     * After a hot reload: recreate empty state for renderers the old code knew. GL objects come
+     * lazily on the next draw. A scene id the new setup hook already recorded is newer and kept.
+     */
     fun restore(renderers: List<*>?, sceneIds: Map<*, *>?) {
         renderers?.forEach { r -> if (r != null) stateFor(r) }
-        sceneIds?.forEach { (k, v) -> if (k != null && v is Int) recordScene(k, v) }
+        sceneIds?.forEach { (k, v) ->
+            if (k != null && v is Int) synchronized(scenes) {
+                if (scenes[k] == null) scenes[k] = SceneRec(v, ++sceneGenCounter)
+            }
+        }
         Log.i("restored ${renderers?.size ?: 0} renderer(s), ${sceneIds?.size ?: 0} scene(s)")
     }
 
@@ -283,14 +291,18 @@ object SceneHooks {
         if (tgt == null || now - s.targetAtNs >= TARGET_REFRESH_NS || now < s.targetAtNs) {
             val snap = e.weather() ?: return
             s.frozen = e.settings.batterySaver
-            val p = SmokeModel.params(snap, minuteOfDay(), e.settings.intensity)
+            val intensity = e.settings.intensity
+            if (intensity != s.lastIntensity) { s.lastIntensity = intensity; s.intensityChanged = true }
+            val p = SmokeModel.params(snap, snap.minuteOfDay, intensity)
             s.target = p
             s.targetAtNs = now
             e.logWindOnce(snap.windKph, snap.windFromDeg, p.lean)
         }
         s.clock.tick(now, s.frozen)
         // The smoother keeps ticking (allocation-free once settled) so the plume can ramp up later.
-        val p = s.smoother.step(s.target!!, s.clock.dtSec)
+        // While frozen (dt = 0) an intensity change is applied at once instead of never.
+        val p = s.smoother.step(s.target!!, s.clock.dtSec, snap = s.frozen && s.intensityChanged)
+        s.intensityChanged = false
         // Nothing to draw: skip the GL readback entirely (warm days are smoke-free most of the time).
         if (p.amount <= SmokeRenderer.NO_SMOKE && s.target!!.amount <= SmokeRenderer.NO_SMOKE) return
 
@@ -319,13 +331,6 @@ object SceneHooks {
             TileMath.shift(s.mvp, dp.tileX(k) - last, s.tileMvp)
             if (TileMath.tileVisible(s.tileMvp, w, pl.x)) smoke.draw(s.tileMvp, w, h, pl, p, s.clock.timeSec)
         }
-    }
-
-    /** Local wall-clock minute of day, for the meal-time wisps. */
-    private fun minuteOfDay(): Int {
-        val ms = System.currentTimeMillis()
-        val local = ms + TimeZone.getDefault().getOffset(ms)
-        return (Math.floorMod(local / 60_000L, 1440L)).toInt()
     }
 
     /**

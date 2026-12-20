@@ -82,6 +82,13 @@ class SmokeModelTest {
         }
         assertTrue(abs(to.amount - prev) <= 0.05f * abs(to.amount - from.amount) + 1e-4f)
     }
+    @Test fun frozenSmootherSnapsOnRequest() {
+        val s = Smoother(4f); val on = p(snap(), 600, 100); val off = p(snap(), 600, 0)
+        s.step(on, 1f)
+        assertEquals(on, s.step(off, 0f))                 // frozen: holds
+        assertEquals(0f, s.step(off, 0f, snap = true).amount, 0f) // intensity change: applied now
+        assertEquals(off, s.step(off, 0f))                // and stays
+    }
     @Test fun convergedSmootherStopsAllocating() {
         val s = Smoother(1f); val a = p(snap(), 600, 0); val b = p(snap(), 600, 100)
         s.step(a, 1f)

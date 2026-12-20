@@ -100,6 +100,15 @@ class ResolverCacheTest {
         assertNull(c.load(k))
     }
 
+    @Test fun cachedWhenOnlyOptionalEffectsLookupThrew() {
+        val c = ResolverCache(tmp.newFolder())
+        val k = c.key(1, 2, 3, "b1")
+        val t = full(effects = false).copy(optionalErrors = listOf("effectsCreateView: IllegalStateException: x"))
+        assertEquals(true, t.cacheable)
+        c.save(k, t)
+        assertEquals(full(effects = false), c.load(k))
+    }
+
     @Test fun notCachedWithoutResources() {
         val c = ResolverCache(tmp.newFolder())
         val k = c.key(1, 2, 3, "b1")

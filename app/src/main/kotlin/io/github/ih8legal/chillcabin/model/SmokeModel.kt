@@ -6,6 +6,8 @@ data class WeatherSnapshot(
     val tempC: Float?, val season: Season, val windKph: Float, val windFromDeg: Float,
     val raining: Boolean, val snowing: Boolean, val precipMm: Float,
     val fog: Float, val daylight: Float, val twilight: Float,
+    /** Effective minute of day (the app's manual time when set), the same time daylight/twilight use. */
+    val minuteOfDay: Int = 12 * 60,
 )
 
 class SmokeParams(
@@ -102,9 +104,13 @@ object SmokeModel {
 class Smoother(val seconds: Float) {
     private var cur: SmokeParams? = null
 
-    fun step(target: SmokeParams, dtSec: Float): SmokeParams {
+    /**
+     * [snap] jumps straight to [target]: used when the user changes intensity while the clock is
+     * frozen (battery saver, dt = 0), so the change still shows (intensity 0 hides the smoke).
+     */
+    fun step(target: SmokeParams, dtSec: Float, snap: Boolean = false): SmokeParams {
         val c = cur
-        if (c == null || seconds <= 0f) { cur = target; return target }
+        if (c == null || seconds <= 0f || snap) { cur = target; return target }
         if (dtSec <= 0f) return c
         // Settled: hand back the target itself, so the steady state (most frames) allocates nothing.
         if (c === target || close(c, target)) { cur = target; return target }

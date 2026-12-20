@@ -62,6 +62,8 @@ def walk(asm):
         elif op.startswith('move-object') or op.startswith('move/') or op == 'move':
             if len(regs) == 2 and regs[1] in val:
                 val[regs[0]] = val[regs[1]]
+            elif regs:
+                val.pop(regs[0], None)  # untracked source: the destination no longer holds a known value
         elif regs and not op.startswith(('if-', 'iput', 'sput', 'aput', 'return', 'goto', 'check-cast')):
             val.pop(regs[0], None)
 
