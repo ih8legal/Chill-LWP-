@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main, cabin-smoke]
+    branches: [main, cabin-smoke, "fix/**"]
   workflow_dispatch:
 
 permissions:
