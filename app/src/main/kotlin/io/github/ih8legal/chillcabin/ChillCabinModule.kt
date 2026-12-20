@@ -6,6 +6,7 @@ import android.content.Context
 import io.github.ih8legal.chillcabin.hooks.DexApks
 import io.github.ih8legal.chillcabin.hooks.EffectsHooks
 import io.github.ih8legal.chillcabin.hooks.Once
+import io.github.ih8legal.chillcabin.hooks.SavedState
 import io.github.ih8legal.chillcabin.hooks.SceneHooks
 import io.github.ih8legal.chillcabin.resolve.ResolvedTargets
 import io.github.ih8legal.chillcabin.resolve.Resolver
@@ -18,13 +19,14 @@ import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 
 private const val SAVED_LOADER = "loader"
 private const val SAVED_RENDERERS = "renderers"
 private const val SAVED_SCENES = "scenes"
-private const val SAVED_SHUTDOWN = "shutdown"
+private const val SAVED_RETIRED = "retired"
 private const val SAVED_HANDLES = "handles"
 
 /**
@@ -117,23 +119,26 @@ class ChillCabinModule : XposedModule() {
             (c[SAVED_RENDERERS] as? List<*>)?.forEach { if (it != null && it !in renderers) renderers += it }
             (c[SAVED_SCENES] as? Map<*, *>)?.forEach { (k, v) -> if (k != null && v is Int) scenes.putIfAbsent(k, v) }
         }
-        val previousShutdown = carried?.get(SAVED_SHUTDOWN) as? Runnable
-        val shutdown = Runnable {
-            try { previousShutdown?.run() } catch (_: Throwable) { }
-            SceneHooks.shutdown()
-        }
-        param.setSavedInstanceState(
-            hashMapOf<String, Any?>(
-                SAVED_LOADER to loader, SAVED_RENDERERS to renderers, SAVED_SCENES to scenes,
-                SAVED_SHUTDOWN to shutdown, SAVED_HANDLES to ArrayList(carriedHandles),
-            ),
+        // JDK AtomicBooleans only: this generation's flag plus any left by an aborted reload.
+        val retired = ArrayList<Any>()
+        (carried?.get(SAVED_RETIRED) as? List<*>)?.forEach { if (it is AtomicBoolean) retired += it }
+        retired += SceneHooks.retired
+        val state = hashMapOf<String, Any?>(
+            SAVED_LOADER to loader, SAVED_RENDERERS to renderers, SAVED_SCENES to scenes,
+            SAVED_RETIRED to retired, SAVED_HANDLES to ArrayList(carriedHandles),
         )
+        val offender = SavedState.findModuleObject(state, ChillCabinModule::class.java.classLoader!!)
+        if (offender != null) {
+            Log.w("hot reload rejected: saved state holds a module object ${offender.javaClass.name}")
+            return false
+        }
+        param.setSavedInstanceState(state)
         Log.i("hot reload accepted: ${renderers.size} renderer(s), ${scenes.size} scene(s) saved")
         return true
     }
 
     /**
-     * In the new code: re-assign globals, remove every old hook (abort if any sticks), then stop
+     * In the new code: re-assign globals, remove every old hook (abort if any sticks), then retire
      * the old generation and install again. On an abort the old generation keeps running and its
      * state is carried, so a later reload is still accepted and finishes the hand-over.
      */
@@ -159,11 +164,7 @@ class ChillCabinModule : XposedModule() {
             Log.w("hot reload aborted: ${stuck.size} old hooks could not be removed; old code keeps running")
             return
         }
-        try {
-            (saved?.get(SAVED_SHUTDOWN) as? Runnable)?.run()
-        } catch (t: Throwable) {
-            Log.w("old generation shutdown failed", t)
-        }
+        (saved?.get(SAVED_RETIRED) as? List<*>)?.forEach { (it as? AtomicBoolean)?.set(true) }
         carried = null
         carriedHandles = emptyList()
         install(application, loader, saved)

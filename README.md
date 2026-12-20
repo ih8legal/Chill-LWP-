@@ -99,4 +99,5 @@ Nothing below has been seen running yet; please send the logcat with any report.
   `slider listener adder`.
 
 Hot reload is on, so placement and shader tuning is fast: rebuild, install, and the app picks up
-the change without a restart.
+the change without a restart. The old generation retires itself lazily: its pref listener closes on
+its next callback after the new one has removed the old hooks.

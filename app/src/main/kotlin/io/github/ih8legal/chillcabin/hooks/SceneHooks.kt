@@ -99,6 +99,12 @@ object SceneHooks {
 
     @Volatile private var env: Env? = null
 
+    /**
+     * JDK-only signal for a hot reload: the new generation sets it once every old hook is gone, and
+     * this generation's pref listener then closes itself on its next callback.
+     */
+    val retired = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** Installs the smoke hooks. Returns their handles; an empty list means the feature is off (logged). */
     fun install(module: XposedModule, cl: ClassLoader, t: ResolvedTargets, app: Application): List<HookHandle> {
         if (!t.smokeReady) {
@@ -222,11 +228,6 @@ object SceneHooks {
         Log.i("restored ${renderers?.size ?: 0} renderer(s), ${sceneIds?.size ?: 0} scene(s)")
     }
 
-    /** Before this code is replaced: stop listening to prefs. No GL calls (wrong thread). */
-    fun shutdown() {
-        env?.close()
-        env = null
-    }
 
     // ---- internals ----
 
@@ -371,7 +372,7 @@ object SceneHooks {
         }
 
         fun weather() = (weatherSource ?: synchronized(this) {
-            weatherSource ?: prefs()?.let { WeatherSource(it).also { w -> weatherSource = w } }
+            weatherSource ?: prefs()?.let { WeatherSource(it, retired = retired).also { w -> weatherSource = w } }
         })?.snapshot()
 
         fun prefScene(): Int = sceneFromPrefs.value()
