@@ -1,5 +1,6 @@
 package io.github.ih8legal.chillcabin.ui
 
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -15,6 +16,27 @@ import android.graphics.drawable.Drawable
 class ChimneyIcon(private val size: Int) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
     private val path = Path()
+    private var tint: ColorStateList? = null
+    private var alpha255 = 255
+
+    private fun refresh(): Boolean {
+        val base = tint?.getColorForState(state, tint!!.defaultColor) ?: 0xFFFFFFFF.toInt()
+        val a = (base ushr 24) * alpha255 / 255
+        val c = (base and 0x00FFFFFF) or (a shl 24)
+        val changed = paint.color != c
+        paint.color = c
+        return changed
+    }
+
+    override fun setTintList(tint: ColorStateList?) {
+        this.tint = tint
+        refresh()
+        invalidateSelf()
+    }
+
+    override fun isStateful() = tint?.isStateful == true
+
+    override fun onStateChange(stateSet: IntArray): Boolean = refresh()
 
     override fun getIntrinsicWidth() = size
     override fun getIntrinsicHeight() = size
@@ -46,7 +68,8 @@ class ChimneyIcon(private val size: Int) : Drawable() {
     }
 
     override fun setAlpha(alpha: Int) {
-        paint.alpha = alpha
+        alpha255 = alpha
+        refresh()
         invalidateSelf()
     }
 

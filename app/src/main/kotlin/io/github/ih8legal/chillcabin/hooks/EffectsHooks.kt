@@ -50,9 +50,13 @@ object EffectsHooks {
     private const val LABEL = "Chimney Smoke"
     private const val SLIDER_LABEL = "Smoke intensity"
 
-    private class Injected(val sw: CompoundButton, val slider: View)
+    /** Weak refs to the views themselves (the view tree holds them); this list is held strongly. */
+    private class Injected(sw: CompoundButton, slider: View?) {
+        val sw = WeakReference(sw)
+        val slider = WeakReference(slider)
+    }
 
-    private val injected = ArrayList<WeakReference<Injected>>()
+    private val injected = ArrayList<Injected>()
 
     fun install(module: XposedModule, cl: ClassLoader, t: ResolvedTargets, app: Application): List<HookHandle> {
         if (!t.effectsReady) {
@@ -191,12 +195,20 @@ object EffectsHooks {
         val binder = SmokeRowBinder(prefsOf(app))
         val checked = binder.initialChecked()
         val intensity = binder.initialIntensity()
-        configureSlider(slider, intensity) { binder.onIntensity(it) }
+        val sliderOk = try {
+            configureSlider(slider, intensity) { binder.onIntensity(it) }
+            true
+        } catch (e: Throwable) {
+            Log.w("slider setup failed; adding the switch row without the slider", e)
+            false
+        }
         sw.isChecked = checked
         val showSlider = { on: Boolean ->
+            if (sliderOk) {
             val vis = if (binder.sliderVisible(on)) View.VISIBLE else View.GONE
             header.visibility = vis
             slider.visibility = vis
+            }
         }
         showSlider(checked)
         sw.setOnCheckedChangeListener { _, c ->
@@ -207,12 +219,14 @@ object EffectsHooks {
 
         val at = parent.indexOfChild(real) + 1
         parent.addView(row, at)
-        parent.addView(header, at + 1)
-        parent.addView(slider, at + 2)
+        if (sliderOk) {
+            parent.addView(header, at + 1)
+            parent.addView(slider, at + 2)
+        }
 
         synchronized(injected) {
-            injected.removeAll { it.get() == null }
-            injected += WeakReference(Injected(sw, slider))
+            injected.removeAll { it.sw.get() == null }
+            injected += Injected(sw, if (sliderOk) slider else null)
         }
         // The app may already have tinted its switches; follow the Contrails switch now, and again
         // whenever the app's own re-tint method runs.
@@ -256,21 +270,24 @@ object EffectsHooks {
         c.getMethod("setValueTo", Float::class.javaPrimitiveType).invoke(slider, 100f)
         c.getMethod("setStepSize", Float::class.javaPrimitiveType).invoke(slider, 1f)
         c.getMethod("setValue", Float::class.javaPrimitiveType).invoke(slider, value.toFloat())
-        val add = c.methods.first { it.name == "addOnChangeListener" && it.parameterTypes.size == 1 }
-        val type = add.parameterTypes[0]
-        val listener = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { proxy, m, args ->
-            when (m.name) {
-                "onValueChange" -> {
-                    (args?.getOrNull(1) as? Float)?.let { onChange(it.toInt()) }
-                    null
+        // R8 renames the adder and its interface and strips the Slider argument: find them by shape.
+        val found = ListenerFinder.find(c) ?: throw NoSuchMethodException("slider change-listener adder not found")
+        Log.i("slider listener adder: ${found.adder.declaringClass.name}.${found.adder.name}(${found.iface.name})")
+        val iface = found.iface
+        val listener = Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { proxy, m, args ->
+            if (m.declaringClass == iface) {
+                (args?.firstOrNull { it is Float } as? Float)?.let { onChange(it.toInt()) }
+                null
+            } else {
+                when (m.name) {
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === args?.getOrNull(0)
+                    "toString" -> "ChillCabin slider listener"
+                    else -> null
                 }
-                "hashCode" -> System.identityHashCode(proxy)
-                "equals" -> proxy === args?.getOrNull(0)
-                "toString" -> "ChillCabin slider listener"
-                else -> null
             }
         }
-        add.invoke(slider, listener)
+        found.adder.invoke(slider, listener)
     }
 
     private fun retint(array: Array<*>?, app: Application) {
@@ -280,12 +297,12 @@ object EffectsHooks {
         if (switchId == 0) return
         val src = array.firstOrNull { (it as? View)?.id == switchId } as? View ?: return
         synchronized(injected) {
-            for (ref in injected) ref.get()?.let { applyTint(src, it.sw, it.slider) }
+            for (i in injected) i.sw.get()?.let { applyTint(src, it, i.slider.get()) }
         }
     }
 
     /** Copies the Contrails switch's colours to ours, and derives the slider colours from its accent. */
-    private fun applyTint(from: View, to: CompoundButton, slider: View) {
+    private fun applyTint(from: View, to: CompoundButton, slider: View?) {
         for (name in listOf("TrackTintList", "ThumbTintList", "TrackDecorationTintList")) {
             try {
                 val tint = from.javaClass.getMethod("get$name").invoke(from) as? ColorStateList ?: continue
@@ -301,6 +318,7 @@ object EffectsHooks {
                 track.defaultColor,
             )
             val inactive = (accent and 0x00FFFFFF) or (0x40 shl 24)
+            if (slider == null) return
             val sc = slider.javaClass
             sc.getMethod("setTrackActiveTintList", ColorStateList::class.java).invoke(slider, ColorStateList.valueOf(accent))
             sc.getMethod("setThumbTintList", ColorStateList::class.java).invoke(slider, ColorStateList.valueOf(accent))
