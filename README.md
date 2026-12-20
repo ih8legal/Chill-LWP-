@@ -101,3 +101,13 @@ Nothing below has been seen running yet; please send the logcat with any report.
 Hot reload is on, so placement and shader tuning is fast: rebuild, install, and the app picks up
 the change without a restart. The old generation retires itself lazily: its pref listener closes on
 its next callback after the new one has removed the old hooks.
+
+## Debug log (temporary)
+
+While hot reload is being debugged the module also writes its own log lines to a file, because
+Vector's log export leaves out modern-API modules. The file is
+`Android/data/com.chilllive.chillwallpaperproject/files/chillcabin.log` (about 512 KB, then rolled
+to `chillcabin.log.1`). On Android 11+ you need a root-capable file manager, or:
+`su -c cat /sdcard/Android/data/com.chilllive.chillwallpaperproject/files/chillcabin.log`
+
+This logger is temporary and will be removed before release (`FileLog.kt`).

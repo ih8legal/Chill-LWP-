@@ -380,7 +380,7 @@ object SceneHooks {
         }
 
         fun weather() = (weatherSource ?: synchronized(this) {
-            weatherSource ?: prefs()?.let { WeatherSource(it, retired = retired).also { w -> weatherSource = w } }
+            weatherSource ?: prefs()?.let { WeatherSource(it, retired = retired, onRetired = { Log.i("old generation sees retired flag: closing its pref listener") }).also { w -> weatherSource = w } }
         })?.snapshot()
 
         fun prefScene(): Int = sceneFromPrefs.value()

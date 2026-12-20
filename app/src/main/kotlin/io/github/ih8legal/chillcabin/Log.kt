@@ -11,14 +11,17 @@ object Log {
     fun i(msg: String) {
         AndroidLog.i(TAG, msg)
         module?.log(AndroidLog.INFO, TAG, msg)
+        FileLog.append(AndroidLog.INFO, msg) // TEMPORARY
     }
 
     fun d(msg: String) {
         AndroidLog.d(TAG, msg)
         module?.log(AndroidLog.DEBUG, TAG, msg)
+        FileLog.append(AndroidLog.DEBUG, msg) // TEMPORARY
     }
 
     fun w(msg: String, t: Throwable? = null) {
+        FileLog.append(AndroidLog.WARN, msg, t) // TEMPORARY
         if (t != null) {
             AndroidLog.w(TAG, msg, t)
             module?.log(AndroidLog.WARN, TAG, msg, t)

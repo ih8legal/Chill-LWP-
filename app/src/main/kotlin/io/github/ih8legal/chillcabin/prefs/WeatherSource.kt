@@ -61,6 +61,7 @@ class WeatherSource(
     private val now: () -> LocalDateTime = { LocalDateTime.now() },
     /** Set by a newer module generation after a hot reload: the next callback here closes this source. */
     private val retired: java.util.concurrent.atomic.AtomicBoolean? = null,
+    private val onRetired: () -> Unit = {},
 ) {
     private class Raw(
         val tempC: Float?, val hemisphere: Int,
@@ -72,7 +73,7 @@ class WeatherSource(
     @Volatile private var raw: Raw = read()
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        if (retired?.get() == true) close() else raw = read()
+        if (retired?.get() == true) { onRetired(); close() } else raw = read()
     }
 
     init { prefs.registerOnSharedPreferenceChangeListener(listener) }
