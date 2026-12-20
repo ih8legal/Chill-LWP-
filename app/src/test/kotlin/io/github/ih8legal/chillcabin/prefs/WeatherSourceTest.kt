@@ -152,4 +152,16 @@ class WeatherSourceTest {
         ps = false; p.edit().putBoolean(Keys.AUTO_BATTERY_SAVER, true).apply()
         pct = 10; assertTrue(s.batterySaver); pct = 50; assertFalse(s.batterySaver)
     }
+
+    @Test fun retiredFlagMakesTheListenerUnregisterItself() {
+        val p = FakePrefs()
+        val retired = java.util.concurrent.atomic.AtomicBoolean(false)
+        WeatherSource(p, { july }, retired)
+        assertEquals(1, p.listenerCount)
+        p.edit().putInt(Keys.HEMISPHERE, 1).apply()
+        assertEquals(1, p.listenerCount)
+        retired.set(true)
+        p.edit().putInt(Keys.HEMISPHERE, -1).apply()
+        assertEquals(0, p.listenerCount)
+    }
 }
