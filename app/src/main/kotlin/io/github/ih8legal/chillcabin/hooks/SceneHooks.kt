@@ -16,6 +16,7 @@ import io.github.ih8legal.chillcabin.model.Placements
 import io.github.ih8legal.chillcabin.model.SmokeModel
 import io.github.ih8legal.chillcabin.model.SmokeParams
 import io.github.ih8legal.chillcabin.model.Smoother
+import io.github.ih8legal.chillcabin.model.WeatherSnapshot
 import io.github.ih8legal.chillcabin.prefs.Keys
 import io.github.ih8legal.chillcabin.prefs.Settings
 import io.github.ih8legal.chillcabin.prefs.WeatherSource
@@ -51,6 +52,16 @@ import java.util.WeakHashMap
 object SceneHooks {
     private const val SELECTED_SCENE = "selected_scene" // anchors.md 4 fallback, Int
     private const val TARGET_REFRESH_NS = 1_000_000_000L
+    private const val WEATHER_LOG_MIN_MS = 60_000L
+
+    /** One-line weather summary for the logs (rounded so slow daylight drift does not spam). */
+    internal fun weatherSummary(w: WeatherSnapshot, intensity: Int): String = String.format(
+        java.util.Locale.ROOT,
+        "snowing=%b raining=%b fog=%.2f daylight=%.2f twilight=%.2f tempC=%s intensity=%d wind=%.1fkph from=%.0f",
+        w.snowing, w.raining, w.fog, w.daylight, w.twilight,
+        w.tempC?.let { String.format(java.util.Locale.ROOT, "%.1f", it) } ?: "null",
+        intensity, w.windKph, w.windFromDeg,
+    )
 
     /** Per app renderer. Touched only on that renderer's GL thread, except creation/listing. */
     private class SmokeState {
@@ -298,6 +309,7 @@ object SceneHooks {
             s.target = p
             s.targetAtNs = now
             e.logWindOnce(snap.windKph, snap.windFromDeg, p.lean)
+            e.noteWeather(snap, intensity)
         }
         s.clock.tick(now, s.frozen)
         // The smoother keeps ticking (allocation-free once settled) so the plume can ramp up later.
@@ -332,7 +344,7 @@ object SceneHooks {
             Log.d(
                 "first draw renderer=${id(s)} surface=${s.surfaceW}x${s.surfaceH} layer=${dp.nearLayer} " +
                     "tiles=${dp.tileCount} w=$w plX=${pl.x} chimneyScreenX=[$xs] baseY=$baseY screenY=${pl.y} up=${TileMath.up(s.mvp)} m0=${s.mvp[0]} m5=${s.mvp[5]} m12=${s.mvp[12]} m13=${s.mvp[13]} " +
-                    "amount=${p.amount} frozen=${s.frozen}",
+                    "amount=${p.amount} frozen=${s.frozen} weather[${e.weatherSummary}]",
             )
         }
 
@@ -388,6 +400,29 @@ object SceneHooks {
         fun close() {
             weatherSource?.close()
             weatherSource = null
+        }
+
+        /** Latest [weatherSummary] seen (for the first-draw line); "?" until the first snapshot. */
+        @Volatile var weatherSummary: String = "?"
+            private set
+        private var loggedSummary: String? = null
+        private var loggedAtMs = 0L
+
+        /**
+         * Called on each target refresh (~1 s): keeps [weatherSummary] current and logs it at INFO when
+         * it changes, at most once a minute (a change inside the minute is logged at the next refresh
+         * after it, if it still differs from the last logged line).
+         */
+        @Synchronized
+        fun noteWeather(w: WeatherSnapshot, intensity: Int) {
+            val sum = weatherSummary(w, intensity)
+            weatherSummary = sum
+            if (sum == loggedSummary) return
+            val now = SystemClock.elapsedRealtime()
+            if (loggedSummary != null && now - loggedAtMs < WEATHER_LOG_MIN_MS) return
+            loggedSummary = sum
+            loggedAtMs = now
+            Log.i("weather $sum")
         }
 
         /** Once per process at debug level: raw wind prefs next to what the model made of them (carry-over note 8). */
