@@ -29,7 +29,7 @@ class SmokeRenderer {
     private var uP = -1; private var uTint = -1; private var uTime = -1
 
     private val rect = FloatArray(4)
-    private val col = FloatArray(3)
+    private val col = FloatArray(4)
     private val i1 = IntArray(1)
     private val i4 = IntArray(4)
 
@@ -99,8 +99,8 @@ class SmokeRenderer {
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
         GLES20.glUniform4f(uRect, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
-        GLES20.glUniform4f(uBase, col[0], col[1], col[2], 0f)
-        GLES20.glUniform4f(uP, p.amount, p.thickness, p.turbulence.coerceIn(0f, 1f), p.fogBlend)
+        GLES20.glUniform4f(uBase, col[0], col[1], col[2], col[3])
+        GLES20.glUniform4f(uP, p.amount, p.thickness, Uniforms.swirl(p.turbulence), p.fogBlend)
         GLES20.glUniform3f(uTint, p.tint[0], p.tint[1], p.tint[2])
         GLES20.glUniform1f(uTime, t)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)

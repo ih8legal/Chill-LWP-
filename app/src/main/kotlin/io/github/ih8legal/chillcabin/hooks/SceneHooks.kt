@@ -317,18 +317,26 @@ object SceneHooks {
         val baseY = TileMath.localYForScreenFraction(s.mvp, pl.y)
         if (baseY.isNaN()) return
 
+        val n = dp.tileCount
+        val last = dp.tileX(n - 1)
         if (!s.loggedFirstDraw) {
             s.loggedFirstDraw = true
+            // Chimney screen x (fraction from the left) of every tile copy; the visible one should
+            // read ~0.72-0.75 at the default scroll.
+            val xs = StringBuilder()
+            for (k in 0 until n) {
+                TileMath.shift(s.mvp, dp.tileX(k) - last, s.tileMvp)
+                if (k > 0) xs.append(',')
+                xs.append(String.format(java.util.Locale.ROOT, "%.3f", TileMath.screenXFraction(s.tileMvp, pl.x * w)))
+            }
             Log.d(
                 "first draw renderer=${id(s)} surface=${s.surfaceW}x${s.surfaceH} layer=${dp.nearLayer} " +
-                    "tiles=${dp.tileCount} w=$w baseY=$baseY screenY=${pl.y} up=${TileMath.up(s.mvp)} m0=${s.mvp[0]} m5=${s.mvp[5]} m12=${s.mvp[12]} m13=${s.mvp[13]} " +
+                    "tiles=${dp.tileCount} w=$w plX=${pl.x} chimneyScreenX=[$xs] baseY=$baseY screenY=${pl.y} up=${TileMath.up(s.mvp)} m0=${s.mvp[0]} m5=${s.mvp[5]} m12=${s.mvp[12]} m13=${s.mvp[13]} " +
                     "amount=${p.amount} frozen=${s.frozen}",
             )
         }
 
         val smoke = s.smoke ?: return
-        val n = dp.tileCount
-        val last = dp.tileX(n - 1)
         for (k in 0 until n) {
             TileMath.shift(s.mvp, dp.tileX(k) - last, s.tileMvp)
             if (TileMath.tileVisible(s.tileMvp, w, pl.x)) smoke.draw(s.tileMvp, w, baseY, pl, p, s.clock.timeSec)

@@ -46,6 +46,9 @@ object TileMath {
         return if (abs(w) < 1e-9f) Float.NaN else x / w
     }
 
+    /** Screen fraction from the LEFT (0 = left edge, 1 = right edge) of local point (localX, 0). */
+    fun screenXFraction(mvp: FloatArray, localX: Float): Float = (clipX(mvp, localX) + 1f) / 2f
+
     /**
      * Whether a plume rooted at [fracX] of this tile can reach the screen. The margin covers the lean
      * (≤ 0.45 × a third of the sky height, see Uniforms) and the column width, with room to spare.

@@ -80,8 +80,9 @@ object SmokeModel {
 
     fun params(w: WeatherSnapshot, minuteOfDay: Int, intensity: Int): SmokeParams {
         val base = baseAmount(w.tempC, w.season, minuteOfDay)
-        // night is faint: amount scales 0.45 (dark) .. 1.0 (day) on top of the tint
-        var amount = base * (intensity.coerceIn(0, 100) / 100f) * lerp(0.45f, 1f, clamp01(w.daylight))
+        // night is faint and moonlit: amount scales 0.22 (dark) .. 1.0 (day) on top of the tint
+        // (0.45 read as a pale pillar on the device)
+        var amount = base * (intensity.coerceIn(0, 100) / 100f) * lerp(0.22f, 1f, clamp01(w.daylight))
         var thickness = 1f
         var heightMul = 1f
         if (w.raining) { amount *= 0.75f; heightMul *= 0.7f; thickness *= 0.8f } // rain thins and flattens
