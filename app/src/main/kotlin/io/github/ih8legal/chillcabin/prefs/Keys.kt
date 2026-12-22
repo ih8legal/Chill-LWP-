@@ -34,5 +34,5 @@ object Keys {
 object Defaults {
     const val ENABLED = true
     const val INTENSITY = 60
-    const val SMOKE_STYLE = 1 // TEMPORARY style picker: B (billowy)
+    const val SMOKE_STYLE = 2 // TEMPORARY style picker: C (wispy trail)
 }

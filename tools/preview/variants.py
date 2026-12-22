@@ -35,7 +35,7 @@ from smoke_preview import F, fract, smoothstep, vnoise  # noqa: E402
 
 DAY_SHOT = "/mnt/user-data/uploads/2ec4c690-image.png"
 NIGHT_SHOT = "/mnt/user-data/uploads/81c02060-image.png"
-CALIB = 1.86  # device / port (smoke_preview.calibrate, v7 luminance lift)
+CALIB = 1.0  # device / port: build 12 on the device matches the port 1:1 (the old 1.86 was wrong)
 
 
 def mix(a, b, k):
@@ -181,8 +181,8 @@ def frag_c(X, h, t, c, fogcol, hb):
     return side * np.clip(strands, 0, 1) * erode * fade, 5
 
 
-VARIANTS = {"A": (frag_a, 0.95, "A  current, fixed"), "B": (frag_b, 0.75, "B  billowy"),
-            "C": (frag_c, 0.85, "C  wispy trail")}
+VARIANTS = {"A": (frag_a, 2.65, "A  current, fixed"), "B": (frag_b, 2.1, "B  billowy"),
+            "C": (frag_c, 2.4, "C  wispy trail")}
 
 
 # ----------------------------------------------------------------------------- scene

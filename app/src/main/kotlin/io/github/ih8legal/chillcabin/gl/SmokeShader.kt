@@ -99,7 +99,7 @@ void main() {
   dens *= 1.0 - smoothstep(0.1, 0.8, h) * (1.0 - 0.4 * snow) * (1.0 - smoothstep(0.25, 0.75, e));
   float ht = h + (n1 - 0.5) * 0.6 * h;
   float fade = smoothstep(0.0, 0.2, h) * (1.0 - smoothstep(0.35, 1.0, ht)) / sqrt(1.0 + 2.8 * h);
-  gl_FragColor = finish(dens * side * fade, h, 0.95);
+  gl_FragColor = finish(dens * side * fade, h, 2.65);
 }
 """
 
@@ -134,7 +134,7 @@ void main() {
   dens *= 0.6 + 0.8 * n2;                      // darker cores: cheap rolling look
   float ht = h + (n1 - 0.5) * 0.5 * h;
   float fade = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.45, 1.0, ht)) / sqrt(1.0 + 2.5 * h);
-  gl_FragColor = finish(dens * fade, h, 0.75);
+  gl_FragColor = finish(dens * fade, h, 2.1);
 }
 """
 
@@ -168,7 +168,7 @@ void main() {
   float side = 1.0 - smoothstep(0.0, 1.0, abs(dx) * (1.0 - 0.35 * fray));
   float ht = h + (er - 0.5) * 0.5 * h;
   float fade = smoothstep(0.0, 0.15, h) * (1.0 - smoothstep(0.4, 1.0, ht)) / sqrt(1.0 + 2.5 * h);
-  gl_FragColor = finish(side * clamp(strands, 0.0, 1.0) * erode * fade, h, 0.85);
+  gl_FragColor = finish(side * clamp(strands, 0.0, 1.0) * erode * fade, h, 2.4);
 }
 """
 

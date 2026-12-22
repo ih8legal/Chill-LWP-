@@ -36,7 +36,7 @@ class SmokeRowBinderTest {
     }
 
     // TEMPORARY style picker
-    @Test fun styleDefaultsToB() = assertEquals(1, SmokeRowBinder(FakePrefs()).initialStyle())
+    @Test fun styleDefaultsToC() = assertEquals(2, SmokeRowBinder(FakePrefs()).initialStyle())
 
     @Test fun styleCyclesAndWrites() {
         val p = FakePrefs(); val b = SmokeRowBinder(p)
@@ -51,6 +51,6 @@ class SmokeRowBinderTest {
         assertEquals("Smoke style: A \u2014 current", SmokeRowBinder.styleLabel(0))
         assertEquals("Smoke style: B \u2014 billowy", SmokeRowBinder.styleLabel(1))
         assertEquals("Smoke style: C \u2014 wispy trail", SmokeRowBinder.styleLabel(2))
-        assertEquals(SmokeRowBinder.styleLabel(1), SmokeRowBinder.styleLabel(9)) // junk -> default
+        assertEquals(SmokeRowBinder.styleLabel(2), SmokeRowBinder.styleLabel(9)) // junk -> default
     }
 }
