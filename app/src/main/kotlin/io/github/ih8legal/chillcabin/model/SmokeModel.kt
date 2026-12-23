@@ -89,9 +89,19 @@ object SmokeModel {
      * deeper at sunset, paler at sunrise. Night: moonlit blue-grey.
      */
     private val DAY = floatArrayOf(0.60f, 0.61f, 0.64f)
-    private val SUNSET = floatArrayOf(0.75f, 0.60f, 0.61f)
+    private val SUNSET = floatArrayOf(0.76f, 0.61f, 0.585f)
     private val SUNRISE = floatArrayOf(0.81f, 0.73f, 0.75f)
     private val NIGHT = floatArrayOf(0.25f, 0.34f, 0.48f)
+
+    /**
+     * Weight of the twilight smoke colour. On the day side it runs ahead of [twilight]: the hills are
+     * already peach while the day grey still dominates the plume, and that grey reads as blue against
+     * them. On the night side it stays with the scene, or pale smoke would glow against dark hills.
+     */
+    internal fun duskWeight(daylight: Float, twilight: Float): Float {
+        val tw = clamp01(twilight)
+        return lerp(tw, 1f - (1f - tw) * (1f - tw) * (1f - tw), clamp01(daylight))
+    }
 
     /** Fog/sky near the plume top: warm day haze (device screenshot), moonlit sky, dusk. */
     private val FOG_DAY = floatArrayOf(0.75f, 0.68f, 0.65f)
@@ -132,7 +142,8 @@ object SmokeModel {
         if (w.snowing) turbulence *= 0.5f // snow is steadier
         val d = clamp01(w.daylight); val tw = clamp01(w.twilight)
         val dusk = if (w.evening) SUNSET else SUNRISE
-        val tint = FloatArray(3) { lerp(lerp(NIGHT[it], DAY[it], d), dusk[it], tw) }
+        val dw = duskWeight(d, tw)
+        val tint = FloatArray(3) { lerp(lerp(NIGHT[it], DAY[it], d), dusk[it], dw) }
         return SmokeParams(clamp01(amount), minOf(0.33f, height), thickness, lean.coerceIn(-1f, 1f),
             turbulence, clamp01(w.fog), tint, snow, fogColour(w.daylight, w.twilight, w.evening))
     }

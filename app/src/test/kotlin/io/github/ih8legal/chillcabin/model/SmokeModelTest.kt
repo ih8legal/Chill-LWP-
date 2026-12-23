@@ -103,6 +103,14 @@ class SmokeModelTest {
             assertTrue("lighter than the day grey's red", t[0] > 0.68f)
         }
     }
+    @Test fun smokeWarmsEarlyInTheSunset() {
+        // Device: 0.35 into the sunset the hills are peach (red well above blue) and the plume read as blue.
+        val t = SmokeModel.params(snap(day = 1f, twi = 0.35f).copy(evening = true), 600, 100).tint
+        assertTrue("red ${t[0]} blue ${t[2]}", t[0] > t[2] + 0.08f)
+        assertEquals("day and night ends unchanged", 0f, SmokeModel.duskWeight(1f, 0f), 0f)
+        assertEquals(1f, SmokeModel.duskWeight(1f, 1f), 1e-6f)
+        assertEquals("no glow on the night side", 0.1f, SmokeModel.duskWeight(0.1f, 0.1f), 0.03f)
+    }
     @Test fun nightTintIsMoonlitNotBlack() {
         val t = p(snap(day = 0f)).tint
         assertTrue(t.all { it >= 0.24f })

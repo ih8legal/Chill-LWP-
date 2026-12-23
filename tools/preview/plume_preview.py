@@ -7,9 +7,10 @@ Coordinates: X = horizontal offset from the chimney, h = height above it, both i
 (on the device: X = (vUv.x - uBase.x) * uBase.w, h = vUv.y). Output is premultiplied (rgb * a, a).
 
   python3 -I tools/preview/plume_preview.py --selftest
-  python3 -I tools/preview/plume_preview.py SCREENSHOT OUT.png [--night | --sunset | --sunrise] [--x 0..1] [--y 0..1] [--wind KPH] [--from DEG]
+  python3 -I tools/preview/plume_preview.py SCREENSHOT OUT.png [--night | --sunset | --sunrise] [--part 0..1] [--x 0..1] [--y 0..1] [--wind KPH] [--from DEG]
                                             [--snow] [--rain] [--fog 0..1] [--intensity 0..100]
 
+--part is how far into the sunset or sunrise colours it is (1 = the peak).
 SCREENSHOT is a phone screenshot of the wallpaper with Chimney Smoke switched off.
 """
 import argparse
@@ -81,9 +82,10 @@ def smoke_colour(c):
     reads as density, not light. Night: moonlit blue-grey. Twilight: a dusty mauve."""
     day = np.array([0.60, 0.61, 0.64], F)
     night = np.array([0.25, 0.34, 0.48], F)
-    twi = np.array([0.75, 0.60, 0.61] if c["evening"] else [0.81, 0.73, 0.75], F)
+    twi = np.array([0.76, 0.61, 0.585] if c["evening"] else [0.81, 0.73, 0.75], F)
     col = mix(night, day, F(min(max(c["daylight"], 0), 1)))
-    return mix(col, twi, F(min(max(c["twilight"], 0), 1)))
+    tw = min(max(c["twilight"], 0), 1)
+    return mix(col, twi, F(mix(tw, 1 - (1 - tw) ** 3, min(max(c["daylight"], 0), 1))))  # SmokeModel.duskWeight
 
 
 def fog_colour(c):
@@ -183,6 +185,7 @@ def main():
     ap.add_argument("screenshot", nargs="?"); ap.add_argument("out", nargs="?")
     ap.add_argument("--selftest", action="store_true"); ap.add_argument("--night", action="store_true")
     ap.add_argument("--sunset", action="store_true"); ap.add_argument("--sunrise", action="store_true")
+    ap.add_argument("--part", type=float, default=1.0)
     ap.add_argument("--x", type=float, default=0.745); ap.add_argument("--y", type=float, default=0.80)
     ap.add_argument("--snow", action="store_true"); ap.add_argument("--rain", action="store_true")
     ap.add_argument("--wind", type=float, default=8.0); ap.add_argument("--from", type=float, default=270.0, dest="wind_from")
@@ -193,7 +196,7 @@ def main():
     if not a.screenshot or not a.out:
         ap.error("give SCREENSHOT and OUT.png, or --selftest")
     bg = np.asarray(Image.open(a.screenshot).convert("RGB")).astype(F) / 255
-    c = conditions(0.0 if a.night else 1.0, 1.0 if a.sunset or a.sunrise else 0.0, a.wind, a.wind_from, a.snow, a.rain, a.fog, a.intensity,
+    c = conditions(0.0 if a.night else 1.0, a.part if a.sunset or a.sunrise else 0.0, a.wind, a.wind_from, a.snow, a.rain, a.fog, a.intensity,
                    evening=not a.sunrise)
     frames = [render(bg, c, t, a.x, a.y) for t in (0.0, 5.0, 10.0)]
     Image.fromarray((np.concatenate(frames, 1) * 255 + 0.5).astype(np.uint8)).save(a.out)
