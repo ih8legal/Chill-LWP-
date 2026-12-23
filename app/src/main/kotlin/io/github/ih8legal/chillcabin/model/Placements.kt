@@ -19,13 +19,14 @@ data class Placement(val x: Float, val y: Float, val depth: Float, val scale: Fl
 object Placements {
     // Constructed once: forScene runs on every layerBind. First guesses — tune from device screenshots.
     // x: in portrait the near tile is J (screen HEIGHT) wide (dk0.b0) and at the default scroll its
-    // origin is -N0 (N0 = (J - I)/2 for scenes 0/10, 0.3 J for 1, 0.1 J for 2). On a 1008x2244 phone
+    // origin is -N0 (N0 = (J - I)/2 for scenes 0/10, 0.15 J for 1, 0.1 J for 2). On a 1008x2244 phone
     // (tile = 2.226 screen widths) these land the chimney at screen x ~0.72-0.75; the other tile copies
     // are 2.2 screens away, off-screen. Scene 0 is set from the device screenshot (origin -0.625 W).
     // y: nearest tree tops sit at ~0.68-0.72 of screen height (scene 0), so 0.80 hides the base well
-    // inside the trees. Fuji Lake (near layer 1) is less certain.
+    // inside the trees. High Peaks has a lower near hill (its crest is at ~0.84),
+    // so its base sits lower too. Fuji Lake (near layer 1) is less certain: not seen on a device yet.
     private val FUJI_FOREST = Placement(x = 0.61f, y = 0.80f, depth = 0.65f, scale = 1.0f) // scene 0, near layer 4
-    private val HIGH_PEAKS = Placement(x = 0.63f, y = 0.80f, depth = 0.65f, scale = 1.0f)  // scene 1, near layer 4
+    private val HIGH_PEAKS = Placement(x = 0.48f, y = 0.83f, depth = 0.65f, scale = 1.0f)  // scene 1, near layer 4
     private val JAGGED = Placement(x = 0.43f, y = 0.80f, depth = 0.65f, scale = 1.0f)      // scene 2, near layer 4
     private val FUJI_LAKE = Placement(x = 0.61f, y = 0.74f, depth = 0.35f, scale = 0.9f)   // scene 10, near layer 1
 

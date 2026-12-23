@@ -19,6 +19,10 @@ object Keys {
     const val HEMISPHERE = "hemisphere"                  // Int, -1 = southern
     const val SUNRISE = "sunriseTimeFloatKey"            // Float hours
     const val SUNSET = "sunsetTimeFloatKey"              // Float hours
+    const val MORNING_START = "morningStartFloat"        // Float hours, twilight colour windows; -1 = unset
+    const val MORNING_END = "morningEndFloat"
+    const val EVENING_START = "eveningStartFloat"
+    const val EVENING_END = "eveningEndFloat"
     const val SYSTEM_TIME = "systemTime"                 // Float hours, effective time of day
     const val LIVE_COLORS = "liveColors"                 // Boolean, true -> wall clock
     const val MANUAL_COLOR = "manualColorKey"            // Int minutes of day

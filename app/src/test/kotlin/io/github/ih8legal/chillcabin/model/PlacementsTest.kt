@@ -33,10 +33,10 @@ class PlacementsTest {
      * (1008 x 2244). From dk0.b0: in portrait every near-layer tile is O[i] = J wide (the hill bitmap
      * is scaled to the screen height; the 1.4*I floor does not apply), the projection is
      * orthoM(0, I, J, 0) so the screen is I wide, and with scroll 0 and O0[i] = 0 the tile origin is
-     * -N0 wrapped into (-J, 0]: N0 = (J - I)/2 for scenes 0 and 10, 0.3 J for 1, 0.1 J for 2.
+     * -N0 wrapped into (-J, 0]: N0 = (J - I)/2 for scenes 0 and 10, 0.15 J for 1, 0.1 J for 2.
      */
     private fun screenX(scene: Int, iW: Float = 1008f, jH: Float = 2244f): Float {
-        val n0 = when (scene) { 1 -> 0.3f * jH; 2 -> 0.1f * jH; else -> (jH - iW) / 2f }
+        val n0 = when (scene) { 1 -> 0.15f * jH; 2 -> 0.1f * jH; else -> (jH - iW) / 2f }
         var x = -n0 % jH; if (x > 0f) x -= jH
         return (x + Placements.forScene(scene)!!.x * jH) / iW
     }
@@ -52,7 +52,8 @@ class PlacementsTest {
     }
 
     @Test fun baseHiddenLowerInTheTrees() {
-        for (id in listOf(0, 1, 2)) assertEquals(0.80f, Placements.forScene(id)!!.y, 1e-4f)
+        for (id in listOf(0, 2)) assertEquals(0.80f, Placements.forScene(id)!!.y, 1e-4f)
+        assertEquals("lower near hill", 0.83f, Placements.forScene(1)!!.y, 1e-4f)
         assertEquals(0.74f, Placements.forScene(10)!!.y, 1e-4f)
     }
 }
