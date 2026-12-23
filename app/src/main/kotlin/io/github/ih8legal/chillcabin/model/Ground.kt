@@ -3,12 +3,12 @@ package io.github.ih8legal.chillcabin.model
 import kotlin.math.abs
 
 /**
- * Finds firm ground for the nativity on a hill whose shape is only known at run time: the app
- * shuffles its hill pictures and stretches them to random heights every time it builds a scene.
+ * Finds firm ground in plain view for the nativity, on hills whose shapes are only known at run time:
+ * the app shuffles its hill pictures and stretches them to random heights every time it builds a scene.
  */
 object Ground {
-    /** Where to stand: [u] = fraction across the hill's tile, [y] = height in the app's units, down is positive. */
-    data class Foot(val u: Float, val y: Float)
+    /** A place to stand: [hill] = index into the hills, [column] and [y] (down is positive) of the foot. */
+    data class Place(val hill: Int, val column: Int, val y: Float)
 
     /**
      * The ridge per column, as a fraction of the picture's height from its top, from an RGBA image of
@@ -31,32 +31,68 @@ object Ground {
     }
 
     /**
-     * The flattest place for something [width] wide, within the span the ridge was measured on
-     * ([u0]..[u1] of a tile [tileW] x [tileH] whose top is at [top]), a little nearer to [restU] when
-     * places are equally flat. The foot is the LOWEST ground under it, so no corner hangs in the air.
+     * How far the tallest trees of landscape layer [layer] rise above its ridge, for a screen [worldH]
+     * high: they are up to 0.2 * layer * 0.365 * 0.4 of the screen tall and stand 30 % below the ridge
+     * (dk0.b0). The ridge is lined with them, so that whole band counts as covered.
      */
-    fun foot(ridge: FloatArray, u0: Float, u1: Float, tileW: Float, tileH: Float, top: Float, width: Float, restU: Float): Foot? {
-        val n = ridge.size
-        val step = (u1 - u0) * tileW / n
-        if (n < 3 || !(step > 0f) || !(tileH > 0f)) return null
+    fun treeTop(layer: Int, worldH: Float): Float = 0.7f * 0.2f * layer * 0.365f * 0.4f * worldH
+
+    /**
+     * The best place for something [width] wide. [hills] are the ridges from the farthest to the
+     * nearest, as heights per column (columns [step] apart, the same screen x in every hill), and
+     * [trees] how far each hill's trees rise above it.
+     *
+     * The farthest hill wins that has a place no nearer hill or tree can cover; on it the flattest
+     * place, a little nearer to [restColumn] when places are equally flat. If no hill has one, the
+     * place that is covered least. The nearest hill is never used: that is the foreground.
+     *
+     * On the farthest hill the foot is on the ridge, at the LOWEST ground under the thing, so no corner
+     * hangs in the air. On a nearer hill it stands among trees taller than itself, so it comes down the
+     * slope to where those are rooted; on the ridge it would seem to hang in their tops.
+     */
+    fun place(hills: List<FloatArray>, trees: FloatArray, step: Float, width: Float, restColumn: Float): Place? {
+        val n = hills.minOfOrNull { it.size } ?: return null
+        if (hills.size < 2 || !(step > 0f)) return null
         val half = maxOf(1, Math.ceil((width / 2f / step).toDouble()).toInt())
-        var best: Foot? = null
-        var bestCost = Float.MAX_VALUE
-        for (c in half until n - half) {
-            var high = Float.MAX_VALUE; var low = -Float.MAX_VALUE; var whole = true
-            for (k in c - half..c + half) {
-                val v = ridge[k]
-                if (v.isNaN()) { whole = false; break }
-                if (v < high) high = v
-                if (v > low) low = v
+        var fallback: Place? = null
+        var most = -Float.MAX_VALUE
+        for (h in 0 until hills.size - 1) {
+            var best: Place? = null
+            var bestCost = Float.MAX_VALUE
+            for (c in half until n - half) {
+                val low = lowest(hills[h], c, half); val high = highest(hills[h], c, half)
+                if (low.isNaN()) continue
+                val foot = if (h == 0) low else low + trees[h] * ROOTS
+                var clear = Float.MAX_VALUE
+                for (j in h + 1 until hills.size) {
+                    val front = highest(hills[j], c, half)
+                    if (!front.isNaN()) clear = minOf(clear, front - trees[j] - foot)
+                }
+                if (clear > most) { most = clear; fallback = Place(h, c, foot) }
+                if (clear < 0f) continue
+                val cost = low - high + PULL * abs(c - restColumn) * step
+                if (cost < bestCost) { bestCost = cost; best = Place(h, c, foot) }
             }
-            if (!whole) continue
-            val u = u0 + (c + 0.5f) / n * (u1 - u0)
-            val cost = (low - high) * tileH + PULL * abs(u - restU) * tileW
-            if (cost < bestCost) { bestCost = cost; best = Foot(u, top + low * tileH) }
+            if (best != null) return best
         }
-        return best
+        return fallback
+    }
+
+    /** The largest / smallest height within [half] columns of [c]; NaN when the hill has a gap there. */
+    private fun lowest(y: FloatArray, c: Int, half: Int): Float {
+        var v = -Float.MAX_VALUE
+        for (k in c - half..c + half) { if (y[k].isNaN()) return Float.NaN; v = maxOf(v, y[k]) }
+        return v
+    }
+
+    private fun highest(y: FloatArray, c: Int, half: Int): Float {
+        var v = Float.MAX_VALUE
+        for (k in c - half..c + half) { if (y[k].isNaN()) return Float.NaN; v = minOf(v, y[k]) }
+        return v
     }
 
     private const val PULL = 0.04f
+
+    /** Trees reach 70 % of their height above the ridge ([treeTop]) and stand the other 30 % below it. */
+    private const val ROOTS = 0.3f / 0.7f
 }

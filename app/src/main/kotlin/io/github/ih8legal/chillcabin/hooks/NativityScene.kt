@@ -33,12 +33,10 @@ class NativityScene {
     private var worldW = 0f
     private var worldH = 0f
 
-    /** The hill as last measured: its texture, top and width say when it has to be measured again. */
-    private var hillTexture = 0
-    private var foot: Ground.Foot? = null
-    private var footTexture = 0
-    private var footTop = Float.NaN
-    private var footWidth = Float.NaN
+    /** Where the nativity stands, and the hills as they were when that was measured. */
+    private class Stand(val layer: Int, val u: Float, val restX: Float, val y: Float)
+    private var stand: Stand? = null
+    private val measured = Array(NativityPoint.MAX) { NativityPoint.Layer() }
     private var failures = 0
     private var lastMeasureNs = 0L
 
@@ -59,11 +57,11 @@ class NativityScene {
     }
 
     /** New GL context: the old handles mean nothing now. */
-    fun surfaceCreated() { gl?.forget(); gl = null; off = false; worldW = 0f; foot = null; failures = 0 }
+    fun surfaceCreated() { gl?.forget(); gl = null; off = false; worldW = 0f; stand = null; failures = 0 }
 
-    fun surfaceChanged() { worldW = 0f; foot = null; failures = 0; lastX = Float.NaN; targetAtNs = 0L; framesToAppStarCheck = 0 }
+    fun surfaceChanged() { worldW = 0f; stand = null; failures = 0; lastX = Float.NaN; targetAtNs = 0L; framesToAppStarCheck = 0 }
 
-    fun sceneChanged() { lastX = Float.NaN; foot = null; failures = 0 }
+    fun sceneChanged() { lastX = Float.NaN; stand = null; failures = 0 }
 
     /**
      * Start of a frame: hides the app's own star while ours was in the last frame, else gives it back.
@@ -85,23 +83,24 @@ class NativityScene {
 
     /** Before the app draws layer [layer] of scene [scene]. */
     fun layerBind(landscape: Any, scene: Int, layer: Int, settings: Settings, weather: () -> WeatherSnapshot?) = safely("layer $layer") {
-        val s = NativitySpots.forScene(scene)
-        when (point.onLayerBind(layer, if (s != null) NativitySpots.LAYER else -1)) {
+        val s = NativitySpots.forScene(scene) ?: return@safely
+        when (point.onLayerBind(layer, stand?.layer ?: -1)) {
             NativityPoint.Moment.NONE -> Unit
             NativityPoint.Moment.STAR -> {
                 update(settings, weather)
+                if (star <= 0f && light <= 0f) return@safely
+                findStand(landscape, scene, s)
                 if (star > 0f && lastX in VISIBLE && ready()) {
                     val k = star * NativityModel.twinkle(clock.timeSec)
-                    gl!!.drawStar(lastX, s!!.starY, k, NativityModel.starSize(star))
+                    gl!!.drawStar(lastX, s.starY, k, NativityModel.starSize(star))
                     starShown = true
                 }
             }
             NativityPoint.Moment.SCENE -> {
-                if (star <= 0f && light <= 0f) return@safely
-                val f = ground(landscape, scene, s!!) ?: return@safely
-                val x = point.screenX(f.u, worldW, s.restX)
+                val st = stand ?: return@safely
+                val x = point.screenX(st.layer, st.u, worldW, st.restX)
                 lastX = x
-                if (light > 0f && x in VISIBLE && ready()) gl!!.drawScene(x, f.y / worldH, s.starY, NativitySpots.SIZE, light)
+                if (light > 0f && x in VISIBLE && ready()) gl!!.drawScene(x, st.y, s.starY, NativitySpots.SIZE, light)
             }
         }
     }
@@ -109,8 +108,8 @@ class NativityScene {
     /** After the app drew one tile at [x]; [loc] is where it just uploaded that tile's matrix. */
     fun layerDraw(x: Float, y: Float, loc: Int) = safely("tile") {
         if (!point.onLayerDraw(x, y)) return@safely
-        GLES20.glGetIntegerv(GLES20.GL_TEXTURE_BINDING_2D, i1, 0) // the hill's own picture (anchors.md 2d)
-        hillTexture = i1[0]
+        GLES20.glGetIntegerv(GLES20.GL_TEXTURE_BINDING_2D, i1, 0) // the layer's own picture (anchors.md 2d)
+        point.onTexture(i1[0])
         if (worldW > 0f || loc < 0) return@safely
         // S x T(tile) with S = ortho(0, worldW, worldH, 0): m0 = 2 / worldW, m5 = -2 / worldH (anchors.md 2c).
         val prog = IntArray(1); val m = FloatArray(16)
@@ -124,36 +123,56 @@ class NativityScene {
     }
 
     /**
-     * The place the nativity stands on, measured from the hill's picture when the hill is new. Null
-     * while it is not known (the first frame of a scene) or when it can't be measured: a nativity in
-     * the wrong place would be worse than none, so then only this scene goes without.
+     * Keeps [stand] right for the hills of the last whole frame: measured from their pictures when a
+     * hill is new. It stays null while the hills are not known (the first frame of a scene) or when
+     * they can't be measured: a nativity in the wrong place would be worse than none, so then only this
+     * scene goes without.
      */
-    private fun ground(landscape: Any, scene: Int, s: NativitySpot): Ground.Foot? {
-        val w = point.hillWidth; val top = point.hillY
-        if (!(worldW > 0f) || !(w > 0f) || !top.isFinite() || hillTexture == 0) return null
-        // The width is a difference of two scroll positions, so it wobbles in the last digit while swiping.
-        if (hillTexture != footTexture || top != footTop || !(Math.abs(w - footWidth) < 0.5f)) {
-            foot = null; failures = 0; lastX = Float.NaN
-            footTexture = hillTexture; footTop = top; footWidth = w
+    private fun findStand(landscape: Any, scene: Int, s: NativitySpot) {
+        val layers = point.lastFrame
+        val near = layers.indexOfLast { it.tiles >= 2 }
+        if (!(worldW > 0f) || near < 2 || (1..near).any { layers[it].tiles < 2 || layers[it].texture == 0 || !(layers[it].width > 0f) }) return
+        if ((1 until layers.size).any { if (it <= near) !layers[it].sameAs(measured[it]) else measured[it].tiles >= 2 }) {
+            stand = null; failures = 0; lastX = Float.NaN
+            for (i in layers.indices) measured[i].copyFrom(layers[i])
         }
-        foot?.let { return it }
-        if (failures >= MAX_FAILURES || point.nearLayer <= NativitySpots.LAYER || !ready()) return null
+        if (stand != null || failures >= MAX_FAILURES || !ready()) return
         // Reading back from the GPU stalls it: never more than a few times a second, whatever the app does.
         val now = System.nanoTime()
-        if (lastMeasureNs != 0L && now - lastMeasureNs in 0 until MEASURE_GAP_NS) return null
+        if (lastMeasureNs != 0L && now - lastMeasureNs in 0 until MEASURE_GAP_NS) return
         lastMeasureNs = now
-        val h = LayerHeights.find(landscape, point.nearLayer, worldH - point.nearY, NativitySpots.LAYER)
-        val stable = NativitySpots.SIZE * worldW
-        val reach = (NativitySpots.REACH * worldW + stable) / w
-        val ridge = if (h.isNaN()) null else gl!!.ridge(hillTexture, s.x - reach, s.x + reach)
-        val f = ridge?.let { Ground.foot(it, s.x - reach, s.x + reach, w, h, top, stable, s.x) }
-        if (f == null) {
-            if (++failures == MAX_FAILURES) Log.w("nativity: no ground found in scene $scene (hill height=$h ridge=${ridge != null}); not shown there")
-            return null
+        stand = measure(landscape, s, near)
+        val st = stand
+        if (st != null) {
+            Log.i("nativity: scene=$scene stands on layer ${st.layer} at x=${st.restX} (looked near ${s.restX}) y=${st.y} of the screen")
+        } else if (++failures == MAX_FAILURES) {
+            Log.w("nativity: no place found in scene $scene ($lastProblem); not shown there")
         }
-        foot = f
-        Log.i("nativity: scene=$scene stands at u=${f.u} (looked near ${s.x}) y=${f.y / worldH} of the screen; hill top=$top height=$h")
-        return f
+    }
+
+    private var lastProblem = ""
+
+    private fun measure(landscape: Any, s: NativitySpot, near: Int): Stand? {
+        val heights = LayerHeights.find(landscape, near, worldH - measured[near].y)
+            ?: run { lastProblem = "layer heights unknown, nearest is $near at ${measured[near].y}"; return null }
+        // Every layer's tile starts at -origin at the default scroll, so one span of the screen is a
+        // span of each picture. Swiping moves nearer hills faster; the default scroll is what is judged.
+        val stable = NativitySpots.SIZE * worldW
+        val origin = s.x * measured[NativitySpots.LAYER].width - s.restX * worldW
+        val from = (s.restX - NativitySpots.REACH) * worldW - stable
+        val to = (s.restX + NativitySpots.REACH) * worldW + stable
+        val hills = (1..near).map { i ->
+            val w = measured[i].width
+            val ridge = gl!!.ridge(measured[i].texture, (from + origin) / w, (to + origin) / w)
+                ?: run { lastProblem = "layer $i can't be read back"; return null }
+            FloatArray(ridge.size) { measured[i].y + ridge[it] * heights[i] }
+        }
+        val step = (to - from) / hills[0].size
+        val trees = FloatArray(near) { Ground.treeTop(it + 1, worldH) }
+        val p = Ground.place(hills, trees, step, stable, (s.restX * worldW - from) / step - 0.5f)
+            ?: run { lastProblem = "no hill in the pictures"; return null }
+        val x = from + (p.column + 0.5f) * step
+        return Stand(p.hill + 1, (x + origin) / measured[p.hill + 1].width, x / worldW, p.y / worldH)
     }
 
     private fun ready(): Boolean {

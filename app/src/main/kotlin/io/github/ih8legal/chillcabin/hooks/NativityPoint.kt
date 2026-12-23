@@ -11,82 +11,87 @@ import kotlin.math.abs
  * - SCENE: before the first layer in front of the hill the nativity stands on, so it is in front of
  *   that hill and its trees and behind every nearer hill.
  *
- * Also keeps the hill's tile positions of the current frame. Pure logic, one per renderer.
+ * Also keeps where every layer's tiles were drawn. Pure logic, one per renderer.
  */
 class NativityPoint {
     enum class Moment { NONE, STAR, SCENE }
 
-    private val xs = FloatArray(4)
-    private var count = 0
-    private var onHill = false
-    private var starDone = false
-    private var sceneDone = false
-    private var layer = -1
-    private var curNear = -1
-    private var curNearY = Float.NaN
+    /** One layer as drawn: the texture of its picture, the top of its tiles, the first two tiles' x. */
+    class Layer {
+        var texture = 0
+        var y = Float.NaN
+        var x0 = Float.NaN
+        var x1 = Float.NaN
+        var tiles = 0
+        val width: Float get() = x1 - x0
 
-    /** The nearest (highest) layer of the last whole frame and the y its tiles were drawn at; -1 / NaN before that. */
-    var nearLayer = -1
-        private set
-    var nearY = Float.NaN
-        private set
+        /** Same picture at the same place. The width is a difference of scroll positions: its last digits wobble. */
+        fun sameAs(o: Layer) = texture == o.texture && y == o.y && abs(width - o.width) < 0.5f
 
-    /** The hill's tile width in the app's units and the y of its top edge, this frame; NaN when unknown. */
-    val hillWidth: Float get() = if (count >= 2) xs[1] - xs[0] else Float.NaN
-    var hillY = Float.NaN
-        private set
-
-    fun frameStart() {
-        count = 0
-        onHill = false
-        starDone = false
-        sceneDone = false
-        layer = -1
-        if (curNear >= 0) { nearLayer = curNear; nearY = curNearY }
-        curNear = -1
+        fun copyFrom(o: Layer) { texture = o.texture; y = o.y; x0 = o.x0; x1 = o.x1; tiles = o.tiles }
     }
 
-    /** [hill]: the layer the nativity stands on, or -1 when the scene has none. */
+    private var now = Array(MAX) { Layer() }
+    private var before = Array(MAX) { Layer() }
+    private var layer = -1
+    private var starDone = false
+    private var sceneDone = false
+
+    /** Layers of the last whole frame, by index; an entry with fewer than two tiles was not drawn as a hill. */
+    val lastFrame: List<Layer> get() = before.asList()
+
+    fun frameStart() {
+        val t = before; before = now; now = t
+        for (l in now) { l.tiles = 0; l.texture = 0; l.y = Float.NaN; l.x0 = Float.NaN; l.x1 = Float.NaN }
+        layer = -1
+        starDone = false
+        sceneDone = false
+    }
+
+    /** [hill]: the layer the nativity stands on, or -1 while it has no place (only STAR is reported then). */
     fun onLayerBind(layer: Int, hill: Int): Moment {
-        onHill = false
         this.layer = layer
-        if (hill < 1) return Moment.NONE
         if (layer == 0 && !starDone) {
             starDone = true
             return Moment.STAR
         }
-        if (layer == hill) {
-            onHill = true
-            count = 0
-        } else if (layer > hill && !sceneDone && count >= 2) {
+        if (hill in 1 until layer && !sceneDone && now[hill].tiles >= 2) {
             sceneDone = true
             return Moment.SCENE
         }
         return Moment.NONE
     }
 
-    /** True while the hill's own tiles are being drawn. */
+    /** True for the first tile of a layer above 0: the moment to say which [texture] it is, with [onTexture]. */
     fun onLayerDraw(x: Float, y: Float): Boolean {
-        if (layer >= curNear) { curNear = layer; curNearY = y }
-        if (!onHill || count >= xs.size) return false
-        hillY = y
-        xs[count++] = x
-        return true
+        if (layer !in 1 until MAX) return false
+        val l = now[layer]
+        when (l.tiles++) {
+            0 -> { l.x0 = x; l.y = y; return true }
+            1 -> l.x1 = x
+        }
+        return false
     }
 
+    fun onTexture(texture: Int) { if (layer in 1 until MAX) now[layer].texture = texture }
+
     /**
-     * Screen x fraction of the point [frac] across the hill's tile, for a screen [worldW] wide in the
-     * app's units, on the tile copy nearest to [restX]. NaN until two tiles were seen this frame.
+     * Screen x fraction, this frame, of the point [frac] across [hill]'s tile, for a screen [worldW]
+     * wide in the app's units, on the tile copy nearest to [restX]. NaN until two tiles were seen.
      */
-    fun screenX(frac: Float, worldW: Float, restX: Float): Float {
-        if (count < 2 || !(worldW > 0f)) return Float.NaN
-        val w = xs[1] - xs[0]
-        if (!(w > 0f)) return Float.NaN
+    fun screenX(hill: Int, frac: Float, worldW: Float, restX: Float): Float {
+        val l = now.getOrNull(hill) ?: return Float.NaN
+        val w = l.width
+        if (l.tiles < 2 || !(w > 0f) || !(worldW > 0f)) return Float.NaN
         var best = Float.NaN
-        for (k in 0 until count) {
-            val s = (xs[k] + frac * w) / worldW
+        for (k in 0..3) { // the app always draws four tiles in a row
+            val s = (l.x0 + (k + frac) * w) / worldW
             if (best.isNaN() || abs(s - restX) < abs(best - restX)) best = s
         }
         return best
+    }
+
+    companion object {
+        const val MAX = 8
     }
 }

@@ -20,28 +20,47 @@ class GroundTest {
         assertTrue(Ground.ridge(picture(4, 50) { 60f }, 4, 50).all { it.isNaN() })
         assertTrue(Ground.ridge(picture(4, 50) { 0f }, 4, 50).all { it == 0f })
     }
-    /** Ridge heights over 64 columns spanning u 0.3..0.4 of a 2244 x 400 tile at y 1000: 3.5 units a column. */
-    private fun foot(rest: Float = 0.35f, h: (Int) -> Float) =
-        Ground.foot(FloatArray(64) { h(it) / 400f }, 0.3f, 0.4f, 2244f, 400f, 1000f, 30f, rest)
+    private val none = FloatArray(4)
+    /** Two hills over 64 columns, 3.5 units a column; the near one is far below unless given. */
+    private fun place(rest: Float = 32f, near: (Int) -> Float = { 2000f }, far: (Int) -> Float) =
+        Ground.place(listOf(FloatArray(64, far), FloatArray(64, near)), none, 3.5f, 30f, rest)
 
     @Test fun staysWhereItIsOnFlatGround() {
-        val f = foot { 80f }!!
-        assertEquals(0.35f, f.u, 0.002f); assertEquals(1080f, f.y, 0.01f)
+        assertEquals(Ground.Place(0, 32, 1080f), place { 1080f })
     }
     @Test fun noCornerHangsInTheAirOnASlope() {
-        val slope = { c: Int -> 60f + c.toFloat() }
-        val f = foot(h = slope)!!
-        val c = ((f.u - 0.3f) / 0.1f * 64).toInt()
-        assertTrue("foot ${f.y} at column $c", f.y >= 1000f + slope(c + 4) && f.y <= 1000f + slope(c + 6))
+        val p = place { c -> 1060f + c }!!
+        assertEquals(1060f + p.column + 5, p.y, 0f) // the lowest ground within 15 units, 5 columns
     }
     @Test fun movesToALevelPlaceNearby() {
         // Steep, but level from column 40 to 55.
-        val f = foot { c -> if (c < 40) 200f - 3f * c else if (c <= 55) 80f else 80f + 4f * (c - 55) }!!
-        assertTrue("u ${f.u}", (f.u - 0.3f) / 0.1f * 64 in 43f..52f)
-        assertEquals(1080f, f.y, 0.01f)
+        val p = place { c -> if (c < 40) 1200f - 3f * c else if (c <= 55) 1080f else 1080f + 4f * (c - 55) }!!
+        assertTrue("column ${p.column}", p.column in 45..50); assertEquals(1080f, p.y, 0f)
+    }
+    @Test fun movesOutFromBehindANearerHill() {
+        // The near hill covers the left half.
+        val p = place(near = { c -> if (c < 40) 1000f else 1200f }) { 1080f }!!
+        assertEquals(0, p.hill); assertTrue("column ${p.column}", p.column >= 45)
+    }
+    @Test fun stepsForwardWhenTheFarHillIsCovered() {
+        val far = FloatArray(64) { 1080f }; val mid = FloatArray(64) { 1130f }; val near = FloatArray(64) { 1400f }
+        assertEquals("ridge below its feet: in view", 0, Ground.place(listOf(far, mid, near), none, 3.5f, 30f, 32f)!!.hill)
+        val trees = floatArrayOf(46f, 91f, 137f) // the middle hill's trees reach above the far hill
+        assertEquals("among its trees, where they are rooted", Ground.Place(1, 32, 1130f + 39f), Ground.place(listOf(far, mid, near), trees, 3.5f, 30f, 32f))
+    }
+    @Test fun neverOnTheNearestHillAndLeastCoveredAsALastResort() {
+        val hills = listOf(FloatArray(64) { 1080f }, FloatArray(64) { 1130f }, FloatArray(64) { c -> if (c > 50) 1110f else 1000f })
+        val p = Ground.place(hills, none, 3.5f, 30f, 32f)!!
+        assertEquals(0, p.hill); assertTrue(p.column > 50)
+        val q = Ground.place(listOf(FloatArray(64) { 1080f }, FloatArray(64) { c -> 1000f + c }), none, 3.5f, 30f, 32f)!!
+        assertEquals("covered everywhere, least at the right end", Ground.Place(0, 58, 1080f), q)
+    }
+    @Test fun treesAreAsTallAsInTheApp() {
+        // Jagged on the device: layer 2's tallest trees stand about 90 px above its ridge.
+        assertEquals(92f, Ground.treeTop(2, 2244f), 1f)
     }
     @Test fun nothingWithoutAHill() {
-        assertNull(foot { Float.NaN })
-        assertNull(Ground.foot(FloatArray(64) { 0.2f }, 0.3f, 0.4f, 2244f, Float.NaN, 1000f, 30f, 0.35f))
+        assertNull(place { Float.NaN })
+        assertNull(Ground.place(listOf(FloatArray(64) { 1f }), none, 3.5f, 30f, 32f))
     }
 }

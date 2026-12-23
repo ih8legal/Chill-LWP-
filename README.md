@@ -29,8 +29,8 @@ In Fuji Forest, High Peaks and Jagged, at night, on the left side of the screen:
 - **Dec 31** is the last night.
 - The app's own small Christmas star (Dec 24 to 27) is hidden while this one shows.
 
-The app reshuffles its hills each time it builds a scene, so the module measures the far hill and puts
-the stable on the flattest ground near its place. The **Nativity Star** switch is below the smoke rows.
+The app reshuffles its hills each time it builds a scene, so the module measures them and puts the
+stable on flat ground on the far hill, or on the next one when nearer hills and trees cover that. The **Nativity Star** switch is below the smoke rows.
 
 Preview without a phone: `python3 tools/preview/nativity_preview.py SCREENSHOT OUT.png` runs the
 module's own shaders and artwork.

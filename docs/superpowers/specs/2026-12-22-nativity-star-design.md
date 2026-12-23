@@ -19,6 +19,9 @@ on a small nativity in the background. Asked for by the user on 2026-12-22.
   the light always falls straight down, also while scrolling.
 - The stable stands on the hill as measured on the device: the app shuffles its four hill pictures
   and stretches each to a random height for every scene it builds, so no fixed height can work.
+- It stays on the far hill when no nearer hill or tree covers it, else it steps forward to the next
+  hill, in front of that hill's trees (asked for in Jagged, where the far hill is low; the same
+  happens now and then in the other two scenes).
 - Fuji Lake has none: it has no far hill and nobody here can see that scene.
 
 ## Approaches considered

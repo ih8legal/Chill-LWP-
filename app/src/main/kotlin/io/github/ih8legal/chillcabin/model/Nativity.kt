@@ -44,9 +44,10 @@ object NativityModel {
 }
 
 /**
- * Where the nativity stands in a scene: on the far hill, layer [LAYER] of the app's landscape. The app
- * reshuffles and stretches its hills whenever it builds a scene, so the exact place and height are
- * measured on the device ([Ground]); this only says where to look.
+ * Where the nativity stands in a scene: on the far hill, layer [LAYER] of the app's landscape, or on
+ * the next one when nearer hills and their trees cover that. The app reshuffles and stretches its
+ * hills whenever it builds a scene, so hill, place and height are measured on the device ([Ground]);
+ * this only says where to look.
  *
  * - [x]: fraction across that layer's tile (tile origin and width come from the layerDraw arguments).
  * - [restX]: the same place as a screen x fraction at the app's default scroll; picks the tile copy

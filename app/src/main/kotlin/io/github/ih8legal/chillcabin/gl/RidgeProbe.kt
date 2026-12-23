@@ -11,13 +11,13 @@ import java.nio.ByteOrder
 internal class RidgeProbe {
     companion object {
         const val COLS = 64
-        const val ROWS = 1024
+        const val ROWS = 512
     }
 
     /**
      * The alpha of [texture] between [u0] and [u1] of its width and over its full height, in the red,
-     * green and blue bytes (never rely on alpha here, see Ground.ridge) of RGBA rows from the top; null when the GPU refuses. [program] is NativityShaders.PROBE, [drawQuad]
-     * draws the shared quad. Framebuffer, viewport, blending, scissor and texture are put back; the
+     * green and blue bytes (never rely on alpha here, see Ground.ridge) of RGBA rows from the top; null when the GPU refuses. [useProgram] switches to NativityShaders.PROBE,
+     * [drawQuad] draws the shared quad. Framebuffer, viewport, blending, scissor and texture are put back; the
      * caller restores program and buffers.
      */
     fun read(texture: Int, u0: Float, u1: Float, useProgram: () -> Unit, uSpan: Int, uTex: Int, drawQuad: () -> Unit): ByteArray? {
