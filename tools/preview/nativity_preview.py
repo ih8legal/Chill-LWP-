@@ -82,7 +82,7 @@ class Preview:
             p, vao = self.program("STAR"); r = (80 + 130 * star) / 1008 * W * 1.75
             p["uQuad"] = quad(px - r, sy - r, px + r, sy + r); p["uK"] = star
             self.gl.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_COLOR; vao.render(moderngl.TRIANGLE_STRIP)
-        if light > 0:
+        if light > 0 and w >= 4 and gy > sy:
             p, vao = self.program("LIGHT")
             p["uQuad"] = quad(px - 1.9 * w, sy, px + 1.9 * w, gy + 0.8 * w); p["uB"] = light; p["uSpan"] = (gy - sy) / w
             self.gl.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_COLOR; vao.render(moderngl.TRIANGLE_STRIP)

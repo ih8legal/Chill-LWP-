@@ -57,14 +57,19 @@ class NativityScene {
 
     fun sceneChanged() { lastX = Float.NaN; logged = false }
 
-    /** Start of a frame: hides the app's own star while ours was in the last frame, else gives it back. */
-    fun frameStart(appRenderer: Any?, settings: Settings?) = safely("frame start") {
+    /**
+     * Start of a frame: hides the app's own star while ours was in the last frame, else gives it back.
+     * Not behind [off]: after a failure ours is gone, and the app's star must still come back.
+     */
+    fun frameStart(appRenderer: Any?, settings: Settings?) {
         point.frameStart()
         val hide = starShown
         starShown = false
-        if (appRenderer == null || settings == null) return@safely
-        if (hide != appStarHidden || --framesToAppStarCheck <= 0) {
-            framesToAppStarCheck = 60 // the app sets its flag again when the surface changes
+        if (appRenderer == null || settings == null) return
+        // Written on a change (the first frame counts, for a hot reload that left it hidden) and, while
+        // hiding, once in a while: the app sets its flag again when the surface changes.
+        if (hide != appStarHidden || (hide && --framesToAppStarCheck <= 0)) {
+            framesToAppStarCheck = 60
             appStarHidden = hide
             AppStar.setShown(appRenderer, !hide && settings.easterEggs)
         }

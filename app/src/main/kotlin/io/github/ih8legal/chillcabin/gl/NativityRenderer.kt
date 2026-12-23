@@ -45,7 +45,11 @@ class NativityRenderer {
         star = program("star", NativityShaders.STAR, "uQuad", "uK")
         light = program("light", NativityShaders.LIGHT, "uQuad", "uB", "uSpan")
         scene = program("nativity", NativityShaders.SCENE, "uQuad", "uArt", "uB", "uS")
-        if (star == null || light == null || scene == null) return false
+        if (star == null || light == null || scene == null) {
+            for (p in listOfNotNull(star, light, scene)) GLES20.glDeleteProgram(p.id)
+            forget()
+            return false
+        }
         val quad = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
         val fb = ByteBuffer.allocateDirect(quad.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         fb.put(quad).position(0)
