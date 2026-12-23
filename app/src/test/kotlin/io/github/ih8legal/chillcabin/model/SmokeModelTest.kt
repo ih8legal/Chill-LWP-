@@ -98,7 +98,8 @@ class SmokeModelTest {
     }
     @Test fun nightTintIsMoonlitNotBlack() {
         val t = p(snap(day = 0f)).tint
-        assertTrue(t.all { it >= 0.3f }); assertTrue(t[2] > t[0]) // pale, cool
+        assertTrue(t.all { it >= 0.24f })
+        assertTrue("clearly blue, or it reads yellow against the aurora sky", t[2] > t[0] * 1.7f)
     }
     @Test fun heightFollowsStoveNotNight() {
         // the night dimming must not shorten the plume: same height day and night

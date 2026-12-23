@@ -60,20 +60,6 @@ class UniformsTest {
         assertEquals(n[2], l[2], 1e-6f); assertTrue(l[0] < n[0])
     }
 
-    @Test fun paddedRectContainsColumnPlusMaxSway() {
-        for (lean in floatArrayOf(-1f, -0.5f, 0f, 0.5f, 1f)) for (turb in floatArrayOf(0f, 0.5f, 1f)) {
-            val p = params(lean = lean, turb = turb); val r = q(p = p)
-            val c = Uniforms.baseColumn(3f, pl, p, r)
-            val topCentre = c[0] + c[2]
-            val topHalf = c[1] * Uniforms.TOP_WIDEN
-            // the shader swings the centre by up to SWAY * swirl + MEANDER top half-widths at the top
-            val sway = (Uniforms.SWAY * Uniforms.swirl(turb) + Uniforms.MEANDER) * topHalf
-            assertTrue("left lean=$lean turb=$turb", topCentre - topHalf - sway > 0f)
-            assertTrue("right lean=$lean turb=$turb", topCentre + topHalf + sway < 1f)
-            assertTrue(c[0] - topHalf - sway > 0f && c[0] + topHalf + sway < 1f)
-        }
-    }
-
     @Test fun swirlIsAlwaysSomeAndGrowsWithTurbulence() {
         assertTrue(Uniforms.swirl(0f) >= 0.5f)
         assertTrue(Uniforms.swirl(1f) > Uniforms.swirl(0.3f))
@@ -89,7 +75,6 @@ class UniformsTest {
         val c = Uniforms.baseColumn(tileW, pl, p, r)
         val baseWidthPx = 2f * c[1] * (r[2] - r[0])
         assertEquals(0.25f * 0.03f * 2f * 1.2f * tileW, baseWidthPx, 1f)
-        assertTrue("widens as it rises", Uniforms.TOP_WIDEN in 4f..6f)
     }
 
     @Test fun aspectIsQuadWidthOverHeight() {
@@ -116,11 +101,10 @@ class UniformsTest {
     }
 
     /**
-     * TEMPORARY style picker: the quad must contain every style's alpha at every height. Worst cases
-     * are written out from the shaders (SmokeShader.FRAG_A/B/C) with every noise at 0 or 1, in
-     * model units, independently of Uniforms.styleHalfExtent.
+     * The quad must contain the plume's alpha at every height. The worst case is written out from
+     * SmokeShader.FRAG with every noise at 0 or 1, independently of Uniforms' own padding.
      */
-    @Test fun paddedRectContainsEveryStyle() {
+    @Test fun paddedRectContainsThePlume() {
         for (lean in floatArrayOf(-1f, -0.6f, 0f, 0.6f, 1f)) for (turb in floatArrayOf(0f, 0.5f, 1f))
             for (snow in floatArrayOf(0f, 1f)) for (height in floatArrayOf(0.05f, 0.33f)) for (w in floatArrayOf(3f, 2244f)) {
                 val p = params(lean = lean, turb = turb, snow = snow, height = height)
@@ -132,24 +116,14 @@ class UniformsTest {
                 var k = 0
                 while (k <= 20) {
                     val h = k / 20f; k++
-                    // A: centre L h^2 + (2 sw + 2 h) hw, edge warp 0.5 sw hw, side 0 at d = 1
-                    val swA = s * (1f - 0.35f * snow) * h
-                    val hwA = bh * (1f + 4f * h)
-                    val a = Triple(span * h * h, (2f * swA + 2f * h + 0.5f * swA + 1f) * hwA, "A")
-                    // B: centre L h^2 + 1.1 sw h hw (sw = 0.6 + 0.6 swirl'), profile 0 at |dx| = 1 / 0.85
-                    val hwB = bh * (1f + 7.5f * h)
-                    val swB = 0.6f + 0.6f * s * (1f - 0.35f * snow)
-                    val b = Triple(span * h * h, (1.1f * swB * h + 1f / 0.85f) * hwB, "B")
-                    // C: centre L (0.5 / 0.45) h^1.6 + 0.09 sw h (plume heights), side 0 at |dx| = 1 / 0.65
-                    val hwC = bh * 0.8f * (1f + 5.5f * h)
-                    val swC = s * (1f - 0.35f * snow)
-                    val cc = Triple(span * (0.5f / 0.45f) * Math.pow(h.toDouble(), 1.6).toFloat(),
-                        0.09f * swC * h * hp + hwC / 0.65f, "C")
-                    for ((centre, ext, name) in listOf(a, b, cc)) {
-                        val m = "$name lean=$lean turb=$turb snow=$snow height=$height w=$w h=$h"
-                        assertTrue("left $m", cx + centre - ext >= r[0] - 1e-4f * qw)
-                        assertTrue("right $m", cx + centre + ext <= r[2] + 1e-4f * qw)
-                    }
+                    // centre L h^1.6 + 0.09 sw h (plume heights), side 0 at |dx| = 1 / 0.65
+                    val hw = bh * 0.8f * (1f + 5.5f * h)
+                    val sw = s * (1f - 0.35f * snow)
+                    val centre = span * Math.pow(h.toDouble(), 1.6).toFloat()
+                    val ext = 0.09f * sw * h * hp + hw / 0.65f
+                    val m = "lean=$lean turb=$turb snow=$snow height=$height w=$w h=$h"
+                    assertTrue("left $m", cx + centre - ext >= r[0] - 1e-4f * qw)
+                    assertTrue("right $m", cx + centre + ext <= r[2] + 1e-4f * qw)
                 }
             }
     }

@@ -61,7 +61,6 @@ class ChillCabinModule : XposedModule() {
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         module = this
         processName = param.processName
-        FileLog.header(processName, "module loaded") // TEMPORARY
     }
 
     override fun onPackageReady(param: PackageReadyParam) {
@@ -150,7 +149,6 @@ class ChillCabinModule : XposedModule() {
     override fun onHotReloaded(param: HotReloadedParam) {
         module = this
         processName = param.processName
-        FileLog.header(processName, "hot reloaded") // TEMPORARY
         val saved = param.savedInstanceState as? Map<*, *>
         val loader = saved?.get(SAVED_LOADER) as? ClassLoader
         if (loader != null) appLoader = loader
@@ -208,7 +206,6 @@ class ChillCabinModule : XposedModule() {
      */
     private fun install(app: Application, cl: ClassLoader, saved: Map<*, *>?) {
         installInProgress = true
-        FileLog.attach(app) // TEMPORARY
         val origin = if (saved == null) "boot" else "reload"
         Log.i("install start ($origin)")
         if (saved == null) Log.i("ChillCabin loaded ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")

@@ -87,7 +87,7 @@ object SmokeModel {
      */
     private val DAY = floatArrayOf(0.60f, 0.61f, 0.64f)
     private val TWILIGHT = floatArrayOf(0.62f, 0.54f, 0.52f)
-    private val NIGHT = floatArrayOf(0.30f, 0.34f, 0.44f)
+    private val NIGHT = floatArrayOf(0.25f, 0.34f, 0.48f)
 
     /** Fog/sky near the plume top: warm day haze (device screenshot), moonlit sky, dusk. */
     private val FOG_DAY = floatArrayOf(0.75f, 0.68f, 0.65f)

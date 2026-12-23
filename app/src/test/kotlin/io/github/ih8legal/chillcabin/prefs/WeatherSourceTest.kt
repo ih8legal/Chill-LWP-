@@ -130,9 +130,9 @@ class WeatherSourceTest {
     }
     @Test fun settingsDefaults() {
         val s = Settings({ FakePrefs() })
-        assertTrue(s.enabled); assertEquals(60, s.intensity); assertFalse(s.batterySaver)
+        assertTrue(s.enabled); assertEquals(100, s.intensity); assertFalse(s.batterySaver)
         val none = Settings({ null })
-        assertTrue(none.enabled); assertEquals(60, none.intensity)
+        assertTrue(none.enabled); assertEquals(100, none.intensity)
     }
     @Test fun settingsReadLive() {
         val p = FakePrefs(); val s = Settings({ p })

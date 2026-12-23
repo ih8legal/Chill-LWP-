@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Three candidate plume looks, as numpy ports written to the limits of the device shader
+Three candidate plume looks (C was picked; SmokeShader.FRAG is frag_c, A and B are kept only here), as numpy ports written to the limits of the device shader
 (GLSL ES 1.00 fragment shader on one quad, mediump fallback):
 
   - hash / vnoise are smoke_preview's (fp16-safe hash, x modulo 16 cells, y periodic in `per`
@@ -61,7 +61,7 @@ def smoke_colour(c):
     """Grey by time of day. Day: a cool mid grey (luma ~0.62), darker than bright fog/sky so it
     reads as density, not light. Night: moonlit blue-grey. Twilight: a dusky mauve."""
     day = np.array([0.60, 0.61, 0.64], F)
-    night = np.array([0.30, 0.34, 0.44], F)
+    night = np.array([0.25, 0.34, 0.48], F)
     twi = np.array([0.62, 0.54, 0.52], F)
     col = mix(night, day, F(min(max(c["daylight"], 0), 1)))
     return mix(col, twi, F(min(max(c["twilight"], 0), 1) * 0.6))
@@ -172,17 +172,17 @@ def frag_c(X, h, t, c, fogcol, hb):
     r1 = F(1) - np.abs(F(2) * s1 - F(1))
     r2 = F(1) - np.abs(F(2) * s2 - F(1))
     fray = smoothstep(0.15, 0.75, h)                            # 0 at the chimney, 1 at the top
-    strands = mix(F(1), np.maximum(r1 * F(0.6) + r2 * F(0.4), F(1e-3)) ** F(2.2) * F(1.6), fray)
+    strands = mix(F(1), np.maximum(r1 * F(0.6) + r2 * F(0.4), F(1e-3)) ** F(1.8) * F(1.9), fray)
     er = vnoise(ax * F(1.0) + F(1.7), ay * F(1.0) - F(t * 0.15) + F(0.5), 3.0, 16.0)
-    erode = F(1) - fray * F(1 - 0.4 * snow) * (F(1) - smoothstep(0.3, 0.7, er))
+    erode = F(1) - F(0.75) * fray * F(1 - 0.4 * snow) * (F(1) - smoothstep(0.3, 0.7, er))
     side = F(1) - smoothstep(0.0, 1.0, np.abs(dx) * (F(1) - F(0.35) * fray))
     ht = h + (er - F(0.5)) * F(0.5) * h
-    fade = smoothstep(0.0, 0.15, h) * (F(1) - smoothstep(0.4, 1.0, ht)) / np.sqrt(F(1) + F(2.5) * h)
+    fade = smoothstep(0.0, 0.15, h) * (F(1) - smoothstep(0.6, 1.1, ht)) / np.sqrt(F(1) + F(1.2) * h)
     return side * np.clip(strands, 0, 1) * erode * fade, 5
 
 
 VARIANTS = {"A": (frag_a, 2.65, "A  current, fixed"), "B": (frag_b, 2.1, "B  billowy"),
-            "C": (frag_c, 2.4, "C  wispy trail")}
+            "C": (frag_c, 2.2, "C  wispy trail")}
 
 
 # ----------------------------------------------------------------------------- scene

@@ -4,8 +4,6 @@ package io.github.ih8legal.chillcabin.prefs
 object Keys {
     const val ENABLED = "cabinSmokeEnabled"
     const val INTENSITY = "cabinSmokeIntensity"
-    // TEMPORARY style picker: Int 0/1/2 = A current / B billowy / C wispy trail
-    const val SMOKE_STYLE = "cabinSmokeStyle"
 
     const val LIVE_WEATHER = "liveWeatherKey"            // Boolean, default false
     const val WEATHER_CODE = "weather_code_int_key"      // Int, weatherapi.com code, default 1003
@@ -33,6 +31,5 @@ object Keys {
 
 object Defaults {
     const val ENABLED = true
-    const val INTENSITY = 60
-    const val SMOKE_STYLE = 2 // TEMPORARY style picker: C (wispy trail)
+    const val INTENSITY = 100
 }

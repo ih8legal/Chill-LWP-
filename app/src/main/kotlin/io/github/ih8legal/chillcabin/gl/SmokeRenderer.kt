@@ -12,8 +12,7 @@ import java.nio.ByteOrder
  *
  * Signatures (consumed by Task 8):
  * - `create(): Boolean` in the context's onSurfaceCreated; false + log on compile/link failure.
- * - `draw(mvp, tileW, baseY, pl, p, timeSec, style)`: [style] 0/1/2 = A/B/C (TEMPORARY style picker);
- *   a style whose program did not build draws with A. Call right after the app's 4th layerDraw of the near layer.
+ * - `draw(mvp, tileW, baseY, pl, p, timeSec)`: call right after the app's 4th layerDraw of the near layer.
  *   [mvp] is the 16-float column-major MVP of ONE tile (S x T(tile), read back after layerDraw). The
  *   quad is built in TILE-LOCAL coordinates (x across [tileW]; [baseY] = the chimney base's local y
  *   from TileMath.localYForScreenFraction) and that MVP places it, so no tile x/y is passed. The plume
@@ -23,13 +22,11 @@ import java.nio.ByteOrder
  * - `release()` deletes GL objects; `forget()` drops handles without GL calls (after context loss).
  */
 class SmokeRenderer {
-    /** One program per style (TEMPORARY style picker); 0 = not built (falls back to A = [programs][0]). */
-    private val programs = IntArray(STYLES)
+    private var program = 0
     private var vbo = 0
     private var attr = -1
-    private val uMvp = IntArray(STYLES); private val uRect = IntArray(STYLES); private val uBase = IntArray(STYLES)
-    private val uP = IntArray(STYLES); private val uTint = IntArray(STYLES); private val uFog = IntArray(STYLES)
-    private val uTime = IntArray(STYLES)
+    private var uMvp = -1; private var uRect = -1; private var uBase = -1; private var uP = -1
+    private var uTint = -1; private var uFog = -1; private var uTime = -1
 
     private val rect = FloatArray(4)
     private val col = FloatArray(4)
@@ -40,30 +37,16 @@ class SmokeRenderer {
         private const val PERIOD = 20f
         /** Amounts at or below this draw nothing. */
         const val NO_SMOKE = 0.003f
-        private const val STYLES = 3
-        private val NAMES = charArrayOf('A', 'B', 'C')
     }
 
-    /** The style [draw] actually uses for [style]: itself if its program built, else A. */
-    fun effectiveStyle(style: Int): Int = if (style in 0 until STYLES && programs[style] != 0) style else 0
-
-    /**
-     * Builds A, B and C. A must build (false + log otherwise); B or C failing is logged and that
-     * style then draws with A. Never throws on a GL error.
-     */
+    /** Builds the program and the quad. False + log on a compile or link failure. */
     fun create(): Boolean {
         val vs = compile(GLES20.GL_VERTEX_SHADER, SmokeShader.VERT, "vertex") ?: return false
         GLES20.glGetIntegerv(GLES20.GL_MAX_VERTEX_ATTRIBS, i1, 0)
         attr = maxOf(i1[0] - 1, 1)
-        for (k in 0 until STYLES) {
-            programs[k] = try { link(vs, SmokeShader.FRAGS[k], NAMES[k]) } catch (e: Throwable) {
-                Log.w("smoke style ${NAMES[k]} program failed: ${e.javaClass.simpleName}: ${e.message}"); 0
-            }
-            if (k == 0 && programs[0] == 0) break
-        }
+        program = link(vs)
         GLES20.glDeleteShader(vs)
-        if (programs[0] == 0) { release(); return false }
-        for (k in 1 until STYLES) if (programs[k] == 0) Log.w("smoke style ${NAMES[k]} not available: it draws with style A")
+        if (program == 0) return false
         val quad = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
         val fb = ByteBuffer.allocateDirect(quad.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         fb.put(quad).position(0)
@@ -75,10 +58,9 @@ class SmokeRenderer {
         return true
     }
 
-    /** Links [vs] with fragment [src] as style [name]; fills that style's uniform slots. 0 on failure (logged). */
-    private fun link(vs: Int, src: String, name: Char): Int {
-        val k = name - 'A'
-        val fs = compile(GLES20.GL_FRAGMENT_SHADER, src, "style $name fragment") ?: return 0
+    /** Links [vs] with the plume fragment shader and reads its uniform slots. 0 on failure (logged). */
+    private fun link(vs: Int): Int {
+        val fs = compile(GLES20.GL_FRAGMENT_SHADER, SmokeShader.FRAG, "fragment") ?: return 0
         val prog = GLES20.glCreateProgram()
         GLES20.glAttachShader(prog, vs); GLES20.glAttachShader(prog, fs)
         // Highest attribute index: the app's mountain/tree programs use low ones with VBO-offset pointers.
@@ -88,22 +70,21 @@ class SmokeRenderer {
         GLES20.glDeleteShader(fs)
         GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, i1, 0)
         if (i1[0] == 0) {
-            Log.w("smoke style $name program link failed: " + GLES20.glGetProgramInfoLog(prog))
+            Log.w("smoke program link failed: " + GLES20.glGetProgramInfoLog(prog))
             GLES20.glDeleteProgram(prog); return 0
         }
-        uMvp[k] = GLES20.glGetUniformLocation(prog, "uMvp"); uRect[k] = GLES20.glGetUniformLocation(prog, "uRect")
-        uBase[k] = GLES20.glGetUniformLocation(prog, "uBase"); uP[k] = GLES20.glGetUniformLocation(prog, "uP")
-        uTint[k] = GLES20.glGetUniformLocation(prog, "uTint"); uFog[k] = GLES20.glGetUniformLocation(prog, "uFog")
-        uTime[k] = GLES20.glGetUniformLocation(prog, "uTime")
+        uMvp = GLES20.glGetUniformLocation(prog, "uMvp"); uRect = GLES20.glGetUniformLocation(prog, "uRect")
+        uBase = GLES20.glGetUniformLocation(prog, "uBase"); uP = GLES20.glGetUniformLocation(prog, "uP")
+        uTint = GLES20.glGetUniformLocation(prog, "uTint"); uFog = GLES20.glGetUniformLocation(prog, "uFog")
+        uTime = GLES20.glGetUniformLocation(prog, "uTime")
         return prog
     }
 
     fun draw(
         mvp: FloatArray, tileW: Float, baseY: Float,
-        pl: Placement, p: SmokeParams, timeSec: Float, style: Int = 0,
+        pl: Placement, p: SmokeParams, timeSec: Float,
     ) {
-        if (programs[0] == 0 || p.amount <= NO_SMOKE || mvp.size < 16) return
-        val k = effectiveStyle(style)
+        if (program == 0 || p.amount <= NO_SMOKE || mvp.size < 16) return
         val m5 = Math.abs(mvp[5]); if (m5 < 1e-6f) return
         Uniforms.quadRect(tileW, baseY, if (mvp[5] < 0f) -1f else 1f, 2f / m5, pl, p, rect)
         Uniforms.baseColumn(tileW, pl, p, rect, col)
@@ -124,14 +105,14 @@ class SmokeRenderer {
 
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-        GLES20.glUseProgram(programs[k])
-        GLES20.glUniformMatrix4fv(uMvp[k], 1, false, mvp, 0)
-        GLES20.glUniform4f(uRect[k], rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
-        GLES20.glUniform4f(uBase[k], col[0], col[1], col[2], col[3])
-        GLES20.glUniform4f(uP[k], p.amount, p.snow, Uniforms.swirl(p.turbulence), p.fogBlend)
-        GLES20.glUniform3f(uTint[k], p.tint[0], p.tint[1], p.tint[2])
-        GLES20.glUniform3f(uFog[k], p.fogColour[0], p.fogColour[1], p.fogColour[2])
-        GLES20.glUniform1f(uTime[k], t)
+        GLES20.glUseProgram(program)
+        GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
+        GLES20.glUniform4f(uRect, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
+        GLES20.glUniform4f(uBase, col[0], col[1], col[2], col[3])
+        GLES20.glUniform4f(uP, p.amount, p.snow, Uniforms.swirl(p.turbulence), p.fogBlend)
+        GLES20.glUniform3f(uTint, p.tint[0], p.tint[1], p.tint[2])
+        GLES20.glUniform3f(uFog, p.fogColour[0], p.fogColour[1], p.fogColour[2])
+        GLES20.glUniform1f(uTime, t)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
         GLES20.glVertexAttribPointer(attr, 2, GLES20.GL_FLOAT, false, 8, 0)
         GLES20.glEnableVertexAttribArray(attr)
@@ -147,13 +128,13 @@ class SmokeRenderer {
     }
 
     fun release() {
-        for (prog in programs) if (prog != 0) GLES20.glDeleteProgram(prog)
+        if (program != 0) GLES20.glDeleteProgram(program)
         if (vbo != 0) { i1[0] = vbo; GLES20.glDeleteBuffers(1, i1, 0) }
         forget()
     }
 
     /** Drop handles with no GL calls (context already lost). */
-    fun forget() { programs.fill(0); vbo = 0 }
+    fun forget() { program = 0; vbo = 0 }
 
     private fun bound(pname: Int): Int { GLES20.glGetIntegerv(pname, i1, 0); return i1[0] }
 
