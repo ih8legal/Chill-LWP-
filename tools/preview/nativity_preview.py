@@ -99,7 +99,7 @@ class Preview:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("screenshot"); ap.add_argument("out")
-    for n, d in (("x", .233), ("y", .596), ("star-y", .292), ("size", .065), ("star", 1), ("light", 1)):
+    for n, d in (("x", .233), ("y", .596), ("star-y", .292), ("size", .05), ("star", 1), ("light", 1)):
         ap.add_argument("--" + n, type=float, default=d)
     a = ap.parse_args()
     Preview().render(Image.open(a.screenshot), a.x, a.y, a.star_y, a.size, a.star, a.light).save(a.out)

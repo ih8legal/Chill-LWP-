@@ -115,7 +115,7 @@ class NativityScene {
         return true
     }
 
-    /** Once a frame: refreshes the target about once a second and eases toward it. */
+    /** Once a frame: refreshes the target twice a second and eases toward it. */
     private fun update(settings: Settings, weather: () -> WeatherSnapshot?) {
         val now = System.nanoTime()
         if (targetAtNs == 0L || now - targetAtNs >= REFRESH_NS || now < targetAtNs) {
