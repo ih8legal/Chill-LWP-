@@ -81,7 +81,7 @@ object SmokeModel {
     }
 
     /**
-     * Smoke colour (tools/preview/variants.py smoke_colour). Day: a cool mid grey, darker than the
+     * Smoke colour (tools/preview/plume_preview.py smoke_colour). Day: a cool mid grey, darker than the
      * bright fog/sky so it reads as density, not light (v8's 0.85 white vanished into the snow haze).
      * Twilight: a dusky mauve. Night: moonlit blue-grey.
      */

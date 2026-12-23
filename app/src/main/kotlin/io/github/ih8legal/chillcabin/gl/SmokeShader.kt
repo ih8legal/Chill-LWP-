@@ -3,7 +3,7 @@ package io.github.ih8legal.chillcabin.gl
 /**
  * GLSL ES 1.00 sources for the plume, a "wispy trail": thin at the chimney, bent by the wind and
  * frayed into strands near the top. Output is premultiplied alpha. The numpy port is
- * tools/preview/variants.py (frag_c + finish): change both together.
+ * tools/preview/plume_preview.py (frag + finish): change both together.
  */
 internal object SmokeShader {
     const val VERT = """

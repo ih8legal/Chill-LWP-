@@ -169,14 +169,14 @@ class ChillCabinModule : XposedModule() {
         val stuck = old.filterIndexed { i, h -> !unhookQuietly(i, h) }
         if (stuck.isNotEmpty()) {
             carriedHandles = stuck
-            Log.w("hot reload aborted: ${stuck.size} old hooks could not be removed; old code keeps running")
+            Log.w("hot reload aborted: ${stuck.size} old hooks could not be removed; smoke may stop until the next reload or a force stop")
             return
         }
         val flags = (saved?.get(SAVED_RETIRED) as? List<*>)?.filterIsInstance<AtomicBoolean>().orEmpty()
         flags.forEach { it.set(true) }
         Log.i("hot reload: all ${old.size} old hooks removed; retired ${flags.size} old generation flag(s); starting install")
-        carried = null
         carriedHandles = emptyList()
+        // `carried` stays until install() has restored it, so a failed install does not lose the scene state
         install(application, loader, saved)
     }
 
@@ -218,6 +218,7 @@ class ChillCabinModule : XposedModule() {
                         Log.i("smoke group: ${handles.size} hook(s) installed ($origin)")
                         if (handles.isNotEmpty() && saved != null) {
                             SceneHooks.restore(saved[SAVED_RENDERERS] as? List<*>, saved[SAVED_SCENES] as? Map<*, *>)
+                            carried = null
                         }
                     }
                     group("effects") { Log.i("effects group: ${EffectsHooks.install(this, cl, t, app).size} hook(s) installed ($origin)") }

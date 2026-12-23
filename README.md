@@ -46,7 +46,7 @@ and time of day, so an empty sky is often correct:
 
 ## Install
 
-1. Open the latest green run under Actions
+1. Open the latest green run of the `main` branch under Actions
    (https://github.com/ih8legal/Chill-LWP-/actions) and download the APK artifact.
 2. Install the APK.
 3. Enable **Chill Cabin** in the LSPosed manager. The scope is fixed to the wallpaper app.
