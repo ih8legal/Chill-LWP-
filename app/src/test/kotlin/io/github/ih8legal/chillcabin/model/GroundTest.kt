@@ -30,7 +30,7 @@ class GroundTest {
     }
     @Test fun noCornerHangsInTheAirOnASlope() {
         val p = place { c -> 1060f + c }!!
-        assertEquals(1060f + p.column + 5, p.y, 0f) // the lowest ground within 15 units, 5 columns
+        assertEquals(1060f + p.column + 5, p.y, 0f) // the lowest ground under it: 5 columns to either side
     }
     @Test fun movesToALevelPlaceNearby() {
         // Steep, but level from column 40 to 55.

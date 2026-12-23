@@ -16,9 +16,10 @@ internal class RidgeProbe {
 
     /**
      * The alpha of [texture] between [u0] and [u1] of its width and over its full height, in the red,
-     * green and blue bytes (never rely on alpha here, see Ground.ridge) of RGBA rows from the top; null when the GPU refuses. [useProgram] switches to NativityShaders.PROBE,
-     * [drawQuad] draws the shared quad. Framebuffer, viewport, blending, scissor and texture are put back; the
-     * caller restores program and buffers.
+     * green and blue bytes (never rely on alpha here, see Ground.ridge) of RGBA rows from the top; null
+     * when the GPU refuses. [useProgram] switches to NativityShaders.PROBE and [drawQuad] draws the shared
+     * quad. Framebuffer, viewport, scissor and texture are put back here; blending is left on. The caller
+     * restores blending, program and buffers to what the app had.
      */
     fun read(texture: Int, u0: Float, u1: Float, useProgram: () -> Unit, uSpan: Int, uTex: Int, drawQuad: () -> Unit): ByteArray? {
         val i = IntArray(1); val vp = IntArray(4)
