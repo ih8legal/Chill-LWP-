@@ -12,8 +12,8 @@ class NativityPointTest {
         p.frameStart()
         return layers.map { l ->
             val m = p.onLayerBind(l, hill)
-            if (l == 0) assertFalse(p.onLayerDraw(-100f))
-            else for (k in -1..2) assertEquals(l == hill, p.onLayerDraw(x + k * w))
+            if (l == 0) assertFalse(p.onLayerDraw(-100f, 900f))
+            else for (k in -1..2) assertEquals(l == hill, p.onLayerDraw(x + k * w, 1000f + 100f * l))
             m
         }
     }
@@ -42,5 +42,12 @@ class NativityPointTest {
         assertTrue(p.screenX(0.38f, 1008f, 0.2f).isNaN())
         frame(listOf(0, 1, 2), 1)
         assertTrue(p.screenX(0.38f, 0f, 0.2f).isNaN())
+    }
+    @Test fun remembersTheHillAndTheNearestLayer() {
+        frame(listOf(0, 1, 2, 3, 4), 1)
+        assertEquals(2244f, p.hillWidth, 0.01f); assertEquals(1100f, p.hillY, 0f)
+        assertEquals("not known before a whole frame", -1, p.nearLayer)
+        frame(listOf(0, 1, 2, 3, 4), 1)
+        assertEquals(4, p.nearLayer); assertEquals(1400f, p.nearY, 0f)
     }
 }

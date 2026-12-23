@@ -7,7 +7,8 @@ on a small nativity in the background. Asked for by the user on 2026-12-22.
 - The star appears on Dec 1 and slowly gets brighter. Seven days before Christmas its light shines
   down on a nativity silhouette. Everything is gone on Jan 1.
 - Star on the bigger end, nativity small. Only a stable, Mary, Joseph and Jesus.
-- Placement A, the far hill, but much smaller than the 13 % mockup.
+- Placement A, the far hill, but much smaller than the 13 % mockup: 3 % of the screen width, picked on
+  the phone with a temporary slider.
 - A switch to test it.
 
 ## Our calls (shown to the user with the mockups)
@@ -16,7 +17,8 @@ on a small nativity in the background. Asked for by the user on 2026-12-22.
 - The app's own small star (nights of Dec 24 to 27, near the clock) is hidden while ours shows.
 - On the left, across from the smoke, clear of centred app names. Star and nativity share one x, so
   the light always falls straight down, also while scrolling.
-- Stable 5 % of the screen width by default. TEMPORARY test sliders for the date and the size.
+- The stable stands on the hill as measured on the device: the app shuffles its four hill pictures
+  and stretches each to a random height for every scene it builds, so no fixed height can work.
 - Fuji Lake has none: it has no far hill and nobody here can see that scene.
 
 ## Approaches considered

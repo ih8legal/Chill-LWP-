@@ -207,7 +207,7 @@ object SceneHooks {
                 val r = chain.proceed()
                 val s = current.get()
                 val x = (chain.getArg(0) as? Float) ?: Float.NaN
-                s?.nativity?.layerDraw(x, (chain.getArg(2) as? Int) ?: -1)
+                s?.nativity?.layerDraw(x, (chain.getArg(1) as? Float) ?: Float.NaN, (chain.getArg(2) as? Int) ?: -1)
                 if (s != null && !s.disabled) {
                     try {
                         if (s.drawPoint.onLayerDraw(x)) drawSmoke(s, (chain.getArg(2) as? Int) ?: -1)
@@ -291,7 +291,7 @@ object SceneHooks {
         } else {
             scene = e.prefScene()
         }
-        s.nativity.layerBind(scene, layer, e.settings) { e.weather() }
+        s.nativity.layerBind(landscape, scene, layer, e.settings) { e.weather() }
         if (s.disabled) return
         val pl = Placements.forScene(scene)
         s.placement = pl

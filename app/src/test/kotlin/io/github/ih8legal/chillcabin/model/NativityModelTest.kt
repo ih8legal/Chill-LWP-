@@ -38,8 +38,8 @@ class NativityModelTest {
             val s = NativitySpots.forScene(scene)!!
             val x = (s.x * 2244f - n0) / 1008f
             assertEquals("scene $scene", s.restX, x, 0.005f)
-            assertTrue("clear of the app names", x + 0.13f / 2 < 0.38f)
-            assertTrue("star above the ground", s.starY < s.y - 0.2f)
+            val far = NativitySpots.REACH + NativitySpots.SIZE
+            assertTrue("clear of the app names and the edge, wherever the ground is", x + far < 0.38f && x - far > 0.05f)
         }
         for (id in listOf(3, 4, 5, 6, 8, 9, 10)) assertNull("scene $id", NativitySpots.forScene(id))
     }

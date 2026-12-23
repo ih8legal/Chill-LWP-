@@ -21,17 +21,35 @@ class NativityPoint {
     private var onHill = false
     private var starDone = false
     private var sceneDone = false
+    private var layer = -1
+    private var curNear = -1
+    private var curNearY = Float.NaN
+
+    /** The nearest (highest) layer of the last whole frame and the y its tiles were drawn at; -1 / NaN before that. */
+    var nearLayer = -1
+        private set
+    var nearY = Float.NaN
+        private set
+
+    /** The hill's tile width in the app's units and the y of its top edge, this frame; NaN when unknown. */
+    val hillWidth: Float get() = if (count >= 2) xs[1] - xs[0] else Float.NaN
+    var hillY = Float.NaN
+        private set
 
     fun frameStart() {
         count = 0
         onHill = false
         starDone = false
         sceneDone = false
+        layer = -1
+        if (curNear >= 0) { nearLayer = curNear; nearY = curNearY }
+        curNear = -1
     }
 
     /** [hill]: the layer the nativity stands on, or -1 when the scene has none. */
     fun onLayerBind(layer: Int, hill: Int): Moment {
         onHill = false
+        this.layer = layer
         if (hill < 1) return Moment.NONE
         if (layer == 0 && !starDone) {
             starDone = true
@@ -48,8 +66,10 @@ class NativityPoint {
     }
 
     /** True while the hill's own tiles are being drawn. */
-    fun onLayerDraw(x: Float): Boolean {
+    fun onLayerDraw(x: Float, y: Float): Boolean {
+        if (layer >= curNear) { curNear = layer; curNearY = y }
         if (!onHill || count >= xs.size) return false
+        hillY = y
         xs[count++] = x
         return true
     }

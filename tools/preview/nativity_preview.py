@@ -28,7 +28,7 @@ HALF, TOP = 0.54, -0.80
 def shaders():
     s = open(os.path.join(SRC, "NativityShaders.kt")).read()
     raw = dict(re.findall(r'const val (\w+) = (?:HEADER \+ )?"""(.*?)"""', s, re.S))
-    return {k: raw[k] if k == "VERT" else raw["HEADER"] + raw[k] for k in ("VERT", "STAR", "LIGHT", "SCENE")}
+    return {k: raw[k] if k == "VERT" else raw["HEADER"] + raw[k] for k in ("VERT", "STAR", "LIGHT", "SCENE", "PROBE")}
 
 
 def art(px):
@@ -99,7 +99,7 @@ class Preview:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("screenshot"); ap.add_argument("out")
-    for n, d in (("x", .233), ("y", .596), ("star-y", .292), ("size", .05), ("star", 1), ("light", 1)):
+    for n, d in (("x", .233), ("y", .596), ("star-y", .292), ("size", .03), ("star", 1), ("light", 1)):
         ap.add_argument("--" + n, type=float, default=d)
     a = ap.parse_args()
     Preview().render(Image.open(a.screenshot), a.x, a.y, a.star_y, a.size, a.star, a.light).save(a.out)

@@ -44,22 +44,32 @@ object NativityModel {
 }
 
 /**
- * Where the nativity stands in a scene: on the far hill, layer [layer] of the app's landscape.
+ * Where the nativity stands in a scene: on the far hill, layer [LAYER] of the app's landscape. The app
+ * reshuffles and stretches its hills whenever it builds a scene, so the exact place and height are
+ * measured on the device ([Ground]); this only says where to look.
  *
  * - [x]: fraction across that layer's tile (tile origin and width come from the layerDraw arguments).
- * - [y]: its foot, and [starY] the star, as fractions of the SCREEN height from the top.
- * - [restX]: screen x fraction at the app's default scroll; picks the tile copy that is on screen.
+ * - [restX]: the same place as a screen x fraction at the app's default scroll; picks the tile copy
+ *   that is on screen.
+ * - [starY]: the star, as a fraction of the screen height from the top.
  *
  * The star keeps the nativity's x, so the light always falls straight down, also while scrolling.
  */
-data class NativitySpot(val layer: Int, val x: Float, val y: Float, val starY: Float, val restX: Float)
+data class NativitySpot(val x: Float, val starY: Float, val restX: Float)
 
 object NativitySpots {
-    // Read off device screenshots (1008 x 2244, tile = J = 2244 wide, origin -N0; see Placements):
-    // x = (screen x + N0) / J. The feet sit a few px below the ridge, on the hill's face.
-    private val FUJI_FOREST = NativitySpot(layer = 1, x = 0.380f, y = 0.596f, starY = 0.292f, restX = 0.233f)
-    private val HIGH_PEAKS = NativitySpot(layer = 1, x = 0.246f, y = 0.6105f, starY = 0.285f, restX = 0.213f)
-    private val JAGGED = NativitySpot(layer = 2, x = 0.198f, y = 0.6025f, starY = 0.292f, restX = 0.218f)
+    const val LAYER = 1
+
+    /** The stable's width as a fraction of the screen width. */
+    const val SIZE = 0.03f
+
+    /** How far from [NativitySpot.x] the ground may be looked for, as a fraction of the screen width. */
+    const val REACH = 0.07f
+
+    // x = (screen x + N0) / J on the reference phone (1008 x 2244, tile = J wide, origin -N0; see Placements).
+    private val FUJI_FOREST = NativitySpot(x = 0.380f, starY = 0.292f, restX = 0.233f)
+    private val HIGH_PEAKS = NativitySpot(x = 0.246f, starY = 0.285f, restX = 0.213f)
+    private val JAGGED = NativitySpot(x = 0.198f, starY = 0.292f, restX = 0.218f)
 
     /** Fuji Lake (10) has no far hill (its only tree layer is the near one), so it has no nativity yet. */
     fun forScene(sceneId: Int): NativitySpot? = when (sceneId) {

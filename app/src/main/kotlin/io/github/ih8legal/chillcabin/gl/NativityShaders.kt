@@ -87,6 +87,18 @@ void main() {
 }
 """
 
+    /**
+     * Reads a hill texture back (RidgeProbe): the alpha between uSpan.x and uSpan.y of its width. Its
+     * quad is drawn upside down, so the first row read is the top. The bias asks for the full-size mip.
+     */
+    const val PROBE = HEADER + """
+uniform sampler2D uTex;
+uniform vec2 uSpan;
+void main() {
+  gl_FragColor = vec4(texture2D(uTex, vec2(mix(uSpan.x, uSpan.y, vUv.x), vUv.y), -8.0).a);
+}
+"""
+
     /** uArt: NativityArt channels (r silhouette, g inside, b child). uB: light, uS: silhouette opacity. */
     const val SCENE = HEADER + """
 uniform sampler2D uArt;

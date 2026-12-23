@@ -9,6 +9,7 @@ import android.graphics.PorterDuffXfermode
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import io.github.ih8legal.chillcabin.Log
+import io.github.ih8legal.chillcabin.model.Ground
 import io.github.ih8legal.chillcabin.model.NativityModel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -28,6 +29,7 @@ class NativityRenderer {
     private var star: Program? = null
     private var light: Program? = null
     private var scene: Program? = null
+    private var probe: Program? = null
     private var vbo = 0
     private var art = 0
     private var artPx = 0
@@ -45,8 +47,9 @@ class NativityRenderer {
         star = program("star", NativityShaders.STAR, "uQuad", "uK")
         light = program("light", NativityShaders.LIGHT, "uQuad", "uB", "uSpan")
         scene = program("nativity", NativityShaders.SCENE, "uQuad", "uArt", "uB", "uS")
-        if (star == null || light == null || scene == null) {
-            for (p in listOfNotNull(star, light, scene)) GLES20.glDeleteProgram(p.id)
+        probe = program("probe", NativityShaders.PROBE, "uQuad", "uTex", "uSpan")
+        if (star == null || light == null || scene == null || probe == null) {
+            for (p in listOfNotNull(star, light, scene, probe)) GLES20.glDeleteProgram(p.id)
             forget()
             return false
         }
@@ -62,7 +65,7 @@ class NativityRenderer {
     }
 
     /** Drop handles with no GL calls (context already lost). */
-    fun forget() { star = null; light = null; scene = null; vbo = 0; art = 0; artPx = 0 }
+    fun forget() { star = null; light = null; scene = null; probe = null; vbo = 0; art = 0; artPx = 0 }
 
     /** [x], [y]: screen fractions. [k]: brightness 0..1. [size]: long ray as a fraction of the width. */
     fun drawStar(x: Float, y: Float, k: Float, size: Float) {
@@ -112,6 +115,27 @@ class NativityRenderer {
             val x0 = (cx - n / 2f).roundToInt().toFloat()
             val y0 = (gy + NativityArt.TOP * w).roundToInt().toFloat()
             quad(s, x0, y0, x0 + n, y0 + n)
+        } finally {
+            restore()
+        }
+    }
+
+    /**
+     * The ridge of the app's hill texture [texture] between [u0] and [u1] of its width: per column the
+     * fraction of the picture's height from its top (see [Ground.ridge]). Null when it can't be read.
+     */
+    fun ridge(texture: Int, u0: Float, u1: Float): FloatArray? {
+        val p = probe ?: return null
+        if (texture == 0) return null
+        save()
+        try {
+            val rgba = RidgeProbe().read(
+                texture, u0, u1, { GLES20.glUseProgram(p.id) }, p.loc("uSpan"), p.loc("uTex"),
+            ) {
+                GLES20.glUniform4f(p.loc("uQuad"), -1f, -1f, 1f, 1f)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            } ?: return null
+            return Ground.ridge(rgba, RidgeProbe.COLS, RidgeProbe.ROWS)
         } finally {
             restore()
         }

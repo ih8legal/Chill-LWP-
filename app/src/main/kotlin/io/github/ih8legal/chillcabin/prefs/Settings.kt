@@ -16,12 +16,6 @@ class Settings(
     val intensity: Int get() = int(Keys.INTENSITY, Defaults.INTENSITY).coerceIn(0, 100)
 
     val nativityEnabled: Boolean get() = bool(Keys.NATIVITY_ENABLED, Defaults.NATIVITY_ENABLED)
-    /** 0 = follow the calendar, 1..31 = that day of December (TEMPORARY test slider). */
-    val nativityTestDay: Int get() = int(Keys.NATIVITY_TEST_DAY, 0).coerceIn(0, 31)
-    /** Stable width as a fraction of the screen width. */
-    val nativitySize: Float
-        get() = int(Keys.NATIVITY_TEST_SIZE, Defaults.NATIVITY_SIZE)
-            .coerceIn(Defaults.NATIVITY_SIZE_MIN, Defaults.NATIVITY_SIZE_MAX) / 1000f
     /** The app's own "easter eggs" setting. */
     val easterEggs: Boolean get() = bool(Keys.EASTER_EGGS, true)
 

@@ -16,7 +16,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.ih8legal.chillcabin.BuildConfig
 import io.github.ih8legal.chillcabin.Log
-import io.github.ih8legal.chillcabin.prefs.Defaults
 import io.github.ih8legal.chillcabin.resolve.MethodRef
 import io.github.ih8legal.chillcabin.resolve.ResolvedTargets
 import io.github.ih8legal.chillcabin.ui.ChimneyIcon
@@ -32,8 +31,7 @@ import java.lang.reflect.Proxy
 
 /**
  * Adds a "Chimney Smoke" switch and a "Smoke intensity" slider to the app's Effects screen, right
- * after the Contrails row (anchors.md 6), and below them a "Nativity Star" switch with two
- * TEMPORARY test sliders.
+ * after the Contrails row (anchors.md 6), and below them a "Nativity Star" switch.
  *
  * Native look: the new views are not built by hand. The Effects fragment's own layout and the
  * scenes layout are inflated again into throwaway trees (with the host's themed context), and the
@@ -63,10 +61,6 @@ object EffectsHooks {
     private const val LABEL = "Chimney Smoke"
     private const val SLIDER_LABEL = "Smoke intensity"
     private const val TAG_NATIVITY = "chillcabin_nativity_row"
-    private const val TAG_DAY_HEADER = "chillcabin_nativity_day_header"
-    private const val TAG_DAY = "chillcabin_nativity_day_slider"
-    private const val TAG_SIZE_HEADER = "chillcabin_nativity_size_header"
-    private const val TAG_SIZE = "chillcabin_nativity_size_slider"
     private const val NATIVITY_LABEL = "Nativity Star"
 
     /** Weak refs to the views themselves (the view tree holds them); this list is held strongly. */
@@ -238,7 +232,7 @@ object EffectsHooks {
         val binder = SmokeRowBinder(prefsOf(app))
         val (row, sw) = switchRow(kit, TAG_ROW, LABEL, ChimneyIcon(kit.iconPx))
         val slider = sliderOrNull {
-            sliderRow(kit, TAG_HEADER, TAG_SLIDER, ChimneyIcon(kit.iconPx), 0, 100, binder.initialIntensity(), { SLIDER_LABEL }) { binder.onIntensity(it) }
+            sliderRow(kit, TAG_HEADER, TAG_SLIDER, ChimneyIcon(kit.iconPx), 0, 100, binder.initialIntensity(), SLIDER_LABEL) { binder.onIntensity(it) }
         }
         val on = binder.initialChecked()
         place(kit, parent, parent.indexOfChild(kit.real) + 1, row, sw, listOfNotNull(slider), on, binder::sliderVisible, binder::onChecked)
@@ -248,19 +242,12 @@ object EffectsHooks {
     private fun addNativity(kit: Kit, parent: ViewGroup, app: Application) {
         val binder = NativityRowBinder(prefsOf(app))
         val (row, sw) = switchRow(kit, TAG_NATIVITY, NATIVITY_LABEL, StarIcon(kit.iconPx))
-        // TEMPORARY test sliders: the date and the size.
-        val day = sliderOrNull {
-            sliderRow(kit, TAG_DAY_HEADER, TAG_DAY, StarIcon(kit.iconPx), 0, 31, binder.initialDay(), binder::dayLabel) { binder.onDay(it) }
-        }
-        val size = sliderOrNull {
-            sliderRow(kit, TAG_SIZE_HEADER, TAG_SIZE, StarIcon(kit.iconPx), Defaults.NATIVITY_SIZE_MIN, Defaults.NATIVITY_SIZE_MAX, binder.initialSize(), binder::sizeLabel) { binder.onSize(it) }
-        }
         // Below the smoke rows when they are there, else right after Contrails.
         val smoke = children(parent).indexOfLast { it.tag == TAG_ROW || it.tag == TAG_HEADER || it.tag == TAG_SLIDER }
         val at = (if (smoke >= 0) smoke else parent.indexOfChild(kit.real)) + 1
         val on = binder.initialChecked()
-        place(kit, parent, at, row, sw, listOfNotNull(day, size), on, { it }, binder::onChecked)
-        Log.i("nativity rows injected (on=$on day=${binder.initialDay()} size=${binder.initialSize()})")
+        place(kit, parent, at, row, sw, emptyList(), on, { it }, binder::onChecked)
+        Log.i("nativity row injected (on=$on)")
     }
 
     private fun sliderOrNull(make: () -> Pair<View, View>): Pair<View, View>? =
@@ -295,7 +282,7 @@ object EffectsHooks {
     /** A copy of the scenes screen's slider and its header row, configured and wired. */
     private fun sliderRow(
         kit: Kit, headerTag: String, sliderTag: String, icon: Drawable, from: Int, to: Int, value: Int,
-        label: (Int) -> String, onChange: (Int) -> Unit,
+        label: String, onChange: (Int) -> Unit,
     ): Pair<View, View> {
         val scenes = kit.inflater.inflate(kit.scenesLayout, null, false)
         val slider = scenes.findViewById<View>(kit.sliderId)
@@ -310,8 +297,7 @@ object EffectsHooks {
         header.id = View.generateViewId()
         header.tag = headerTag
         header.isSaveEnabled = false
-        val text = firstOfType(header) { it is TextView } as? TextView
-        text?.text = label(value)
+        (firstOfType(header) { it is TextView } as? TextView)?.text = label
         (firstOfType(header) { it is ImageView } as? ImageView)?.setImageDrawable(icon)
         header.layoutParams = (header.layoutParams as? LinearLayout.LayoutParams)
             ?.let { LinearLayout.LayoutParams(it) }
@@ -327,10 +313,7 @@ object EffectsHooks {
             it.marginStart = (35 * kit.density).toInt() // as in scenes_layout
             it.marginEnd = (14 * kit.density).toInt()
         }
-        configureSlider(slider, from, to, value) { v ->
-            onChange(v)
-            text?.text = label(v)
-        }
+        configureSlider(slider, from, to, value, onChange)
         return header to slider
     }
 
@@ -442,7 +425,7 @@ object EffectsHooks {
     private fun adopt(root: View?) {
         if (root == null) return
         injected.removeAll { it.sw.get() == null }
-        for ((rowTag, sliderTags) in listOf(TAG_ROW to listOf(TAG_SLIDER), TAG_NATIVITY to listOf(TAG_DAY, TAG_SIZE))) {
+        for ((rowTag, sliderTags) in listOf(TAG_ROW to listOf(TAG_SLIDER), TAG_NATIVITY to emptyList())) {
             val row = root.findViewWithTag<View>(rowTag) ?: continue
             val sw = firstOfType(row) { it is CompoundButton } as? CompoundButton ?: continue
             if (injected.any { it.sw.get() === sw }) continue
