@@ -137,11 +137,18 @@ class NativityScene {
             for (i in layers.indices) measured[i].copyFrom(layers[i])
         }
         if (stand != null || failures >= MAX_FAILURES || !ready()) return
-        // Reading back from the GPU stalls it: never more than a few times a second, whatever the app does.
-        val now = System.nanoTime()
-        if (lastMeasureNs != 0L && now - lastMeasureNs in 0 until MEASURE_GAP_NS) return
-        lastMeasureNs = now
-        stand = measure(landscape, s, near)
+        // Right after a rebuild the last frame still shows the old hills. Their heights do not fit the
+        // new landscape then, so nothing is read back, and the next frame has the new ones.
+        val heights = LayerHeights.find(landscape, near, worldH - measured[near].y)
+        if (heights != null) {
+            // Reading back from the GPU stalls it: never more than a few times a second, whatever the app does.
+            val now = System.nanoTime()
+            if (lastMeasureNs != 0L && now - lastMeasureNs in 0 until MEASURE_GAP_NS) return
+            lastMeasureNs = now
+            stand = measure(heights, s, near)
+        } else {
+            lastProblem = "layer heights unknown, nearest is $near at ${measured[near].y}"
+        }
         val st = stand
         if (st != null) {
             Log.i("nativity: scene=$scene stands on layer ${st.layer} at x=${st.restX} (looked near ${s.restX}) y=${st.y} of the screen")
@@ -152,11 +159,9 @@ class NativityScene {
 
     private var lastProblem = ""
 
-    private fun measure(landscape: Any, s: NativitySpot, near: Int): Stand? {
-        val heights = LayerHeights.find(landscape, near, worldH - measured[near].y)
-            ?: run { lastProblem = "layer heights unknown, nearest is $near at ${measured[near].y}"; return null }
-        // Every layer's tile starts at -origin at the default scroll, so one span of the screen is a
-        // span of each picture. Swiping moves nearer hills faster; the default scroll is what is judged.
+    private fun measure(heights: FloatArray, s: NativitySpot, near: Int): Stand? {
+        // Every layer's tile starts at the same -origin at the default scroll (dk0.O0 is all zeros, only
+        // N0 shifts them), so one span of the screen is a span of each picture. Swiping moves nearer hills faster; the default scroll is what is judged.
         val stable = NativitySpots.SIZE * worldW
         val origin = s.x * measured[NativitySpots.LAYER].width - s.restX * worldW
         val from = (s.restX - NativitySpots.REACH) * worldW - stable
