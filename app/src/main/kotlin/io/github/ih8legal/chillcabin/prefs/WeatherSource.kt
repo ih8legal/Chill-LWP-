@@ -45,8 +45,9 @@ object WeatherMath {
     /**
      * The app's own timing (u71.z, vb0.c0): the twilight colours rise from the window start to the
      * exact sunrise or sunset and fall to the window end, as a quarter sine each way. The windows are
-     * the app's prefs ([morning], [evening]: start to end, hours); when unset or longer than 12 h a side
-     * it uses sunrise -1/+1.5 h and sunset -1.5/+1 h, and so does this.
+     * the app's prefs ([morning], [evening]: start to end, hours). If any of the four is unset or more
+     * than 12 h from its sunrise or sunset, the app resets all four to sunrise -1/+1.5 h and
+     * sunset -1.5/+1 h, so this falls back for both windows together too.
      */
     fun light(
         hour: Float, sunrise: Float, sunset: Float,
