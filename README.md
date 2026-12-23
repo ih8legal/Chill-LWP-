@@ -2,7 +2,7 @@
 
 An LSPosed module for Chill Live Wallpaper that adds a thin plume of chimney smoke from a hidden
 cabin in the wooded scenes. There is no module UI: the switch and slider appear inside the app's
-own Effects screen. Design: `docs/superpowers/specs/2026-12-19-cabin-smoke-design.md`.
+own Effects screen. In December it also adds a Christmas star and a small nativity. Designs: `docs/superpowers/specs/`.
 
 ## What it does
 
@@ -18,6 +18,23 @@ none.
 - Battery saver freezes the smoke in place.
 - In the app's Effects screen, after Contrails, there is a **Chimney Smoke** switch and a
   **Smoke intensity** slider (0 to 100).
+
+## Nativity star (December)
+
+In Fuji Forest, High Peaks and Jagged, at night, on the left side of the screen:
+
+- **Dec 1:** a faint star appears. It grows a little every night, to full on Dec 18.
+- **Dec 18:** its light first reaches a small stable with Mary, Joseph and Jesus on the far hill, and
+  grows to full on Dec 24.
+- **Dec 31** is the last night.
+- The app's own small Christmas star (Dec 24 to 27) is hidden while this one shows.
+
+The **Nativity Star** switch is below the smoke rows. Two sliders under it are for testing only and
+will go: **Test date** (0 follows the calendar, 1 to 31 pretends it is that day of December) and
+**Test size** (the stable's width, in percent of the screen width).
+
+Preview without a phone: `python3 tools/preview/nativity_preview.py SCREENSHOT OUT.png` runs the
+module's own shaders and artwork.
 
 ## When you won't see smoke
 
