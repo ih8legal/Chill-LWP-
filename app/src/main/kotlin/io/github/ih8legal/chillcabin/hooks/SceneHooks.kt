@@ -45,6 +45,8 @@ import java.util.WeakHashMap
  * - landscape `layerDraw(float x, float y, int mvpLoc)` (after): feed x; on the nearest layer's last
  *   tile read the tile MVP back once and draw the plume on each visible tile, before the trees.
  *
+ * The Christmas star and nativity ([NativityScene]) hang on the same calls and fail on their own.
+ *
  * State lives per renderer instance ([states], weak keys), so the home wallpaper, a lock-screen
  * engine and the in-app preview never share GL objects or smoothing. layerBind/layerDraw find their
  * renderer through a thread-local set by onDrawFrame: each renderer has its own GL thread.
@@ -68,6 +70,7 @@ object SceneHooks {
         var smoke: SmokeRenderer? = null
         var disabled = false
         val drawPoint = DrawPoint()
+        val nativity = NativityScene()
         val smoother = Smoother(4f)
         val clock = FrameClock()
         var target: SmokeParams? = null
@@ -155,6 +158,7 @@ object SceneHooks {
                     s.smoke?.forget() // the old context is gone; its names mean nothing now
                     s.smoke = null
                     s.disabled = false
+                    s.nativity.surfaceCreated()
                     s.create()
                 }
                 r
@@ -165,6 +169,7 @@ object SceneHooks {
                     val s = stateFor(chain.thisObject)
                     s.surfaceW = (chain.getArg(1) as? Int) ?: 0
                     s.surfaceH = (chain.getArg(2) as? Int) ?: 0
+                    s.nativity.surfaceChanged()
                 }
                 r
             }
@@ -172,6 +177,7 @@ object SceneHooks {
                 guard("onDrawFrame") {
                     val s = stateFor(chain.thisObject)
                     s.drawPoint.frameStart()
+                    s.nativity.frameStart(chain.thisObject, env?.settings)
                     current.set(s)
                 }
                 try {
@@ -200,9 +206,10 @@ object SceneHooks {
             handles += module.hook(draw).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val r = chain.proceed()
                 val s = current.get()
+                val x = (chain.getArg(0) as? Float) ?: Float.NaN
+                s?.nativity?.layerDraw(x, (chain.getArg(1) as? Float) ?: Float.NaN, (chain.getArg(2) as? Int) ?: -1)
                 if (s != null && !s.disabled) {
                     try {
-                        val x = (chain.getArg(0) as? Float) ?: Float.NaN
                         if (s.drawPoint.onLayerDraw(x)) drawSmoke(s, (chain.getArg(2) as? Int) ?: -1)
                     } catch (e: Throwable) {
                         s.fail("draw failed", e)
@@ -274,16 +281,18 @@ object SceneHooks {
 
     private fun onLayerBind(landscape: Any?, layer: Int) {
         val s = current.get() ?: return
-        if (s.disabled || landscape == null) return
+        if (landscape == null) return
         val e = env ?: return
         val rec = synchronized(scenes) { scenes[landscape] }
         val scene: Int
         if (rec != null) {
-            if (rec.gen != s.sceneGen) { s.sceneGen = rec.gen; s.drawPoint.sceneChanged() }
+            if (rec.gen != s.sceneGen) { s.sceneGen = rec.gen; s.drawPoint.sceneChanged(); s.nativity.sceneChanged() }
             scene = rec.id
         } else {
             scene = e.prefScene()
         }
+        s.nativity.layerBind(landscape, scene, layer, e.settings) { e.weather() }
+        if (s.disabled) return
         val pl = Placements.forScene(scene)
         s.placement = pl
         s.drawPoint.onLayerBind(layer, pl != null && e.settings.enabled, tableLayers(scene))

@@ -15,6 +15,10 @@ class Settings(
     val enabled: Boolean get() = bool(Keys.ENABLED, Defaults.ENABLED)
     val intensity: Int get() = int(Keys.INTENSITY, Defaults.INTENSITY).coerceIn(0, 100)
 
+    val nativityEnabled: Boolean get() = bool(Keys.NATIVITY_ENABLED, Defaults.NATIVITY_ENABLED)
+    /** The app's own "easter eggs" setting. */
+    val easterEggs: Boolean get() = bool(Keys.EASTER_EGGS, true)
+
     val batterySaver: Boolean
         get() {
             if (bool(Keys.BATTERY_SAVER, false)) return true

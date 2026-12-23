@@ -293,6 +293,7 @@ Implementation:
 | State | Value |
 |---|---|
 | Framebuffer, viewport | Renderer's off-screen FBO. Leave both alone. |
+| Colour mask | `glColorMask(true, true, true, false)` from the start of `onDrawFrame` (011a) to its end: nothing drawn or read back during a frame has a usable alpha. |
 | Program | Mountain program (a landscape int field). Save it with `glGetIntegerv(GL_CURRENT_PROGRAM)` and restore it. |
 | Blend | `GL_BLEND` on, `glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)` (premultiplied). Output premultiplied colour, or set your own func and restore this one. |
 | Depth | `GL_DEPTH_TEST` off, depth mask false. |

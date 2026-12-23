@@ -4,6 +4,7 @@ package io.github.ih8legal.chillcabin.prefs
 object Keys {
     const val ENABLED = "cabinSmokeEnabled"
     const val INTENSITY = "cabinSmokeIntensity"
+    const val NATIVITY_ENABLED = "cabinNativityEnabled"
 
     const val LIVE_WEATHER = "liveWeatherKey"            // Boolean, default false
     const val WEATHER_CODE = "weather_code_int_key"      // Int, weatherapi.com code, default 1003
@@ -27,6 +28,8 @@ object Keys {
     const val LIVE_COLORS = "liveColors"                 // Boolean, true -> wall clock
     const val MANUAL_COLOR = "manualColorKey"            // Int minutes of day
 
+    const val EASTER_EGGS = "easterEggsEnabledKey"       // Boolean, default true; shows the app's own Christmas star
+
     const val BATTERY_SAVER = "batterySaverKey"
     const val PHONE_BATTERY_SAVER = "phoneBatterySaverKey"
     const val AUTO_BATTERY_SAVER = "autoBatterySaverKey"
@@ -36,4 +39,5 @@ object Keys {
 object Defaults {
     const val ENABLED = true
     const val INTENSITY = 100
+    const val NATIVITY_ENABLED = true
 }
