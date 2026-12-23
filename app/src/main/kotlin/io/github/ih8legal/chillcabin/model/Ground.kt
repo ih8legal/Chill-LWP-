@@ -12,10 +12,12 @@ object Ground {
 
     /**
      * The ridge per column, as a fraction of the picture's height from its top, from an RGBA image of
-     * [cols] x [rows] whose first row is the top. NaN for a column with no hill in it.
+     * [cols] x [rows] whose first row is the top. NaN for a column with no hill in it. The hill is
+     * read from the RED byte: while a scene is drawn the app masks writes to alpha
+     * (glColorMask(true, true, true, false), vb0.onDrawFrame), so alpha always reads back as 0.
      */
     fun ridge(rgba: ByteArray, cols: Int, rows: Int): FloatArray = FloatArray(cols) { c ->
-        fun a(r: Int) = rgba[(r * cols + c) * 4 + 3].toInt() and 0xFF
+        fun a(r: Int) = rgba[(r * cols + c) * 4].toInt() and 0xFF
         var r = 0
         while (r < rows && a(r) < 128) r++
         when (r) {

@@ -131,7 +131,8 @@ class NativityScene {
     private fun ground(landscape: Any, scene: Int, s: NativitySpot): Ground.Foot? {
         val w = point.hillWidth; val top = point.hillY
         if (!(worldW > 0f) || !(w > 0f) || !top.isFinite() || hillTexture == 0) return null
-        if (hillTexture != footTexture || top != footTop || w != footWidth) {
+        // The width is a difference of two scroll positions, so it wobbles in the last digit while swiping.
+        if (hillTexture != footTexture || top != footTop || !(Math.abs(w - footWidth) < 0.5f)) {
             foot = null; failures = 0; lastX = Float.NaN
             footTexture = hillTexture; footTop = top; footWidth = w
         }

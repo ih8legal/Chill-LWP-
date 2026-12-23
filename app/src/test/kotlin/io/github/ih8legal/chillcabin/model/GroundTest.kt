@@ -4,11 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroundTest {
-    /** An RGBA picture, top row first, opaque from [top] (in rows, fractional = a soft edge) down. */
+    /**
+     * An RGBA picture as read back on the device: top row first, white from [top] (in rows, fractional =
+     * a soft edge) down, and alpha 0 everywhere, because the app masks writes to alpha.
+     */
     private fun picture(cols: Int, rows: Int, top: (Int) -> Float) = ByteArray(cols * rows * 4).also { b ->
         for (c in 0 until cols) for (r in 0 until rows) {
             val a = ((r + 1 - top(c)).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
-            for (k in 0..3) b[(r * cols + c) * 4 + k] = a.toByte()
+            for (k in 0..2) b[(r * cols + c) * 4 + k] = a.toByte()
         }
     }
     @Test fun ridgeIsTheTopEdge() {

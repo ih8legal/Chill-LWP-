@@ -89,7 +89,8 @@ void main() {
 
     /**
      * Reads a hill texture back (RidgeProbe): the alpha between uSpan.x and uSpan.y of its width. Its
-     * quad is drawn upside down, so the first row read is the top. The bias asks for the full-size mip.
+     * quad is drawn upside down, so the first row read is the top. The value goes to every
+     * channel because the app has writes to alpha switched off at this point. The bias asks for the full-size mip.
      */
     const val PROBE = HEADER + """
 uniform sampler2D uTex;

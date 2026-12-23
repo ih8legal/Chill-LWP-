@@ -15,8 +15,8 @@ internal class RidgeProbe {
     }
 
     /**
-     * The alpha of [texture] between [u0] and [u1] of its width and over its full height, as RGBA
-     * rows from the top; null when the GPU refuses. [program] is NativityShaders.PROBE, [drawQuad]
+     * The alpha of [texture] between [u0] and [u1] of its width and over its full height, in the red,
+     * green and blue bytes (never rely on alpha here, see Ground.ridge) of RGBA rows from the top; null when the GPU refuses. [program] is NativityShaders.PROBE, [drawQuad]
      * draws the shared quad. Framebuffer, viewport, blending, scissor and texture are put back; the
      * caller restores program and buffers.
      */
