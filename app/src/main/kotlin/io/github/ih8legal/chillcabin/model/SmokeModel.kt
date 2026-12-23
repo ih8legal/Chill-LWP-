@@ -8,6 +8,8 @@ data class WeatherSnapshot(
     val fog: Float, val daylight: Float, val twilight: Float,
     /** Effective minute of day (the app's manual time when set), the same time daylight/twilight use. */
     val minuteOfDay: Int = 12 * 60,
+    /** Which twilight [twilight] is: true = sunset, false = sunrise. */
+    val evening: Boolean = false,
 )
 
 /**
@@ -83,21 +85,25 @@ object SmokeModel {
     /**
      * Smoke colour (tools/preview/plume_preview.py smoke_colour). Day: a cool mid grey, darker than the
      * bright fog/sky so it reads as density, not light (v8's 0.85 white vanished into the snow haze).
-     * Twilight: a dusky mauve. Night: moonlit blue-grey.
+     * Twilight: the scene's own pink taken down about a quarter, so it reads as smoke and not soot;
+     * deeper at sunset, paler at sunrise. Night: moonlit blue-grey.
      */
     private val DAY = floatArrayOf(0.60f, 0.61f, 0.64f)
-    private val TWILIGHT = floatArrayOf(0.62f, 0.54f, 0.52f)
+    private val SUNSET = floatArrayOf(0.75f, 0.60f, 0.61f)
+    private val SUNRISE = floatArrayOf(0.81f, 0.73f, 0.75f)
     private val NIGHT = floatArrayOf(0.25f, 0.34f, 0.48f)
 
     /** Fog/sky near the plume top: warm day haze (device screenshot), moonlit sky, dusk. */
     private val FOG_DAY = floatArrayOf(0.75f, 0.68f, 0.65f)
-    private val FOG_TWILIGHT = floatArrayOf(0.66f, 0.56f, 0.55f)
+    private val FOG_SUNSET = floatArrayOf(0.86f, 0.70f, 0.68f)
+    private val FOG_SUNRISE = floatArrayOf(0.92f, 0.84f, 0.84f)
     private val FOG_NIGHT = floatArrayOf(0.15f, 0.22f, 0.29f)
 
     /** Colour the plume top blends into in fog (uFog), by light: same blend as the smoke tint. */
-    fun fogColour(daylight: Float, twilight: Float): FloatArray {
-        val d = clamp01(daylight); val tw = clamp01(twilight) * 0.6f
-        return FloatArray(3) { lerp(lerp(FOG_NIGHT[it], FOG_DAY[it], d), FOG_TWILIGHT[it], tw) }
+    fun fogColour(daylight: Float, twilight: Float, evening: Boolean = false): FloatArray {
+        val d = clamp01(daylight); val tw = clamp01(twilight)
+        val dusk = if (evening) FOG_SUNSET else FOG_SUNRISE
+        return FloatArray(3) { lerp(lerp(FOG_NIGHT[it], FOG_DAY[it], d), dusk[it], tw) }
     }
 
     /**
@@ -124,10 +130,11 @@ object SmokeModel {
         val height = 0.33f * (0.8f + 0.2f * clamp01(level)) * heightMul * (1f - 0.25f * mag)
         var turbulence = 0.2f + 0.6f * clamp01(kph / 40f) // calm = gentle curl, gale = ragged
         if (w.snowing) turbulence *= 0.5f // snow is steadier
-        val d = clamp01(w.daylight); val tw = clamp01(w.twilight) * 0.6f
-        val tint = FloatArray(3) { lerp(lerp(NIGHT[it], DAY[it], d), TWILIGHT[it], tw) }
+        val d = clamp01(w.daylight); val tw = clamp01(w.twilight)
+        val dusk = if (w.evening) SUNSET else SUNRISE
+        val tint = FloatArray(3) { lerp(lerp(NIGHT[it], DAY[it], d), dusk[it], tw) }
         return SmokeParams(clamp01(amount), minOf(0.33f, height), thickness, lean.coerceIn(-1f, 1f),
-            turbulence, clamp01(w.fog), tint, snow, fogColour(w.daylight, w.twilight))
+            turbulence, clamp01(w.fog), tint, snow, fogColour(w.daylight, w.twilight, w.evening))
     }
 }
 

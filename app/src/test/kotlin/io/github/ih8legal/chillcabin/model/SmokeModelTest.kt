@@ -96,6 +96,13 @@ class SmokeModelTest {
         assertEquals(0.6f * 0.30f, p(snap(day = 0f), 600, 60).amount, 0.005f)
         assertEquals(0.45f, p(snap(day = 1f), 600, 100).amount, 0.005f)
     }
+    @Test fun twilightSmokeIsWarmNotSlate() {
+        for (evening in listOf(true, false)) {
+            val t = SmokeModel.params(snap(day = 1f, twi = 1f).copy(evening = evening), 600, 100).tint
+            assertTrue("warm, evening=$evening", t[0] > t[2] + 0.04f)
+            assertTrue("lighter than the day grey's red", t[0] > 0.68f)
+        }
+    }
     @Test fun nightTintIsMoonlitNotBlack() {
         val t = p(snap(day = 0f)).tint
         assertTrue(t.all { it >= 0.24f })

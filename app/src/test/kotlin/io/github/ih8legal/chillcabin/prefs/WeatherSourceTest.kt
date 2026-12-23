@@ -111,7 +111,7 @@ class WeatherSourceTest {
         val manual = FakePrefs().apply { edit().putBoolean(Keys.LIVE_COLORS, false).putInt(Keys.MANUAL_COLOR, 18 * 60 + 15).apply() }
         val snap = src(manual).snapshot()
         assertEquals(18 * 60 + 15, snap.minuteOfDay)
-        assertEquals(WeatherMath.daylight(18.25f, 6f, 18f), snap.daylight, 1e-4f)
+        assertEquals(WeatherMath.light(18.25f, 6f, 18f).daylight, snap.daylight, 1e-4f)
     }
     @Test fun seasonMath() {
         assertEquals(Season.WINTER, WeatherMath.seasonFromFraction(0.1f))
@@ -120,13 +120,43 @@ class WeatherSourceTest {
         assertEquals(Season.AUTUMN, WeatherMath.seasonFromFraction(0.8f))
         assertEquals(Season.WINTER, WeatherMath.seasonFromFraction(0.99f))
     }
-    @Test fun daylightMath() {
-        assertEquals(0f, WeatherMath.daylight(3f, 6f, 18f), 0f)
-        assertEquals(0.5f, WeatherMath.daylight(6f, 6f, 18f), 0.01f)
-        assertEquals(1f, WeatherMath.daylight(12f, 6f, 18f), 0f)
-        assertEquals(1f, WeatherMath.twilight(6f, 6f, 18f), 0.01f)
-        assertEquals(0f, WeatherMath.twilight(12f, 6f, 18f), 0f)
-        assertEquals(1f, WeatherMath.daylight(12f, 18f, 6f), 0f) // nonsense times use defaults
+    private fun light(h: Float) = WeatherMath.light(h, 6f, 18f)
+
+    @Test fun lightFollowsTheAppsDefaultWindows() {
+        assertEquals(0f, light(3f).daylight, 0f); assertEquals(0f, light(3f).twilight, 0f)
+        assertEquals(1f, light(12f).daylight, 0f); assertEquals(0f, light(12f).twilight, 0f)
+        assertEquals(1f, light(6f).twilight, 1e-3f); assertEquals(1f, light(18f).twilight, 1e-3f)
+        assertEquals("half way to sunrise", 0.707f, light(5.5f).twilight, 1e-2f)
+        assertEquals("sunrise colours last 1.5 h", 0.5f, light(7f).twilight, 1e-2f)
+        assertEquals(1f, light(7f).daylight, 0f)
+        assertEquals("sunset colours start 1.5 h early", 0.5f, light(17f).twilight, 1e-2f)
+        assertEquals(0f, light(7.6f).twilight, 0f); assertEquals(0f, light(19.1f).daylight, 0f)
+        assertFalse(light(6.5f).evening); assertTrue(light(17.5f).evening); assertTrue(light(18.5f).evening)
+    }
+    @Test fun lightHasNoJumps() {
+        var h = 0f; var p = light(23.99f)
+        while (h < 24f) {
+            val l = light(h)
+            assertEquals("daylight at $h", p.daylight, l.daylight, 0.03f)
+            assertEquals("twilight at $h", p.twilight, l.twilight, 0.03f)
+            p = l; h += 0.01f
+        }
+    }
+    @Test fun lightUsesTheAppsOwnWindows() {
+        val l = WeatherMath.light(5f, 7f, 17f, 4f to 9f, 15f to 19f)
+        assertEquals(0.5f, l.twilight, 1e-2f)
+        // unset (-1) or nonsense windows and times fall back to the defaults
+        assertEquals(light(7f).twilight, WeatherMath.light(7f, 6f, 18f, -1f to -1f, -1f to -1f).twilight, 1e-4f)
+        assertEquals(1f, WeatherMath.light(12f, 18f, 6f).daylight, 0f)
+    }
+    @Test fun snapshotReadsTheWindowsFromPrefs() {
+        val p = FakePrefs().apply {
+            edit().putFloat(Keys.SUNRISE, 7f).putFloat(Keys.SUNSET, 17f).putFloat(Keys.SYSTEM_TIME, 16f)
+                .putFloat(Keys.MORNING_START, 5f).putFloat(Keys.MORNING_END, 9f)
+                .putFloat(Keys.EVENING_START, 14f).putFloat(Keys.EVENING_END, 18f).apply()
+        }
+        val s = src(p).snapshot()
+        assertEquals(0.866f, s.twilight, 1e-2f); assertEquals(1f, s.daylight, 0f); assertTrue(s.evening)
     }
     @Test fun settingsDefaults() {
         val s = Settings({ FakePrefs() })

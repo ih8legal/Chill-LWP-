@@ -36,18 +36,42 @@ object WeatherMath {
         if (sunrise.isFinite() && sunset.isFinite() && sunrise in 0f..24f && sunset in 0f..24f && sunrise < sunset)
             sunrise to sunset else 6f to 18f
 
-    /** 0 at night, 1 by day, ramping over one hour centred on sunrise and sunset. */
-    fun daylight(hour: Float, sunrise: Float, sunset: Float): Float {
-        val (sr, ss) = times(sunrise, sunset)
-        val rise = (hour - (sr - 0.5f)).coerceIn(0f, 1f)
-        val set = ((ss + 0.5f) - hour).coerceIn(0f, 1f)
-        return minOf(rise, set)
-    }
+    /** Light at one moment. [daylight] 0 night .. 1 day, [twilight] 0..1, [evening] true for sunset. */
+    class Light(val daylight: Float, val twilight: Float, val evening: Boolean)
 
-    /** 1 at sunrise or sunset, falling to 0 an hour away. */
-    fun twilight(hour: Float, sunrise: Float, sunset: Float): Float {
+    /** Hours from [a] forward to [b] on a 24 h clock, 0..24. */
+    private fun span(a: Float, b: Float): Float = (((b - a) % 24f) + 24f) % 24f
+
+    /**
+     * The app's own timing (u71.z, vb0.c0): the twilight colours rise from the window start to the
+     * exact sunrise or sunset and fall to the window end, as a quarter sine each way. The windows are
+     * the app's prefs ([morning], [evening]: start to end, hours); when unset or longer than 12 h a side
+     * it uses sunrise -1/+1.5 h and sunset -1.5/+1 h, and so does this.
+     */
+    fun light(
+        hour: Float, sunrise: Float, sunset: Float,
+        morning: Pair<Float, Float>? = null, evening: Pair<Float, Float>? = null,
+    ): Light {
         val (sr, ss) = times(sunrise, sunset)
-        return (1f - minOf(abs(hour - sr), abs(hour - ss))).coerceIn(0f, 1f)
+        fun ok(w: Pair<Float, Float>?, mid: Float) = w != null && w.first in 0f..24f && w.second in 0f..24f &&
+            span(w.first, mid) in 0.01f..12f && span(mid, w.second) in 0.01f..12f
+        val own = ok(morning, sr) && ok(evening, ss)
+        val m = if (own) morning!! else (sr - 1f) to (sr + 1.5f)
+        val e = if (own) evening!! else (ss - 1.5f) to (ss + 1f)
+        fun arc(t: Float) = kotlin.math.sin(t.coerceIn(0f, 1f) * (Math.PI / 2).toFloat())
+        fun rising(w: Pair<Float, Float>, mid: Float): Float? {
+            val d = span(w.first, hour); val len = span(w.first, mid)
+            return if (d <= len) arc(d / len) else null
+        }
+        fun falling(w: Pair<Float, Float>, mid: Float): Float? {
+            val d = span(mid, hour); val len = span(mid, w.second)
+            return if (d <= len) arc(1f - d / len) else null
+        }
+        rising(m, sr)?.let { return Light(it, it, false) }
+        falling(m, sr)?.let { return Light(1f, it, false) }
+        rising(e, ss)?.let { return Light(1f, it, true) }
+        falling(e, ss)?.let { return Light(it, it, true) }
+        return Light(if (span(sr, hour) < span(sr, ss)) 1f else 0f, 0f, false)
     }
 }
 
@@ -67,7 +91,8 @@ class WeatherSource(
         val tempC: Float?, val hemisphere: Int,
         val raining: Boolean, val snowing: Boolean, val precipMm: Float, val fog: Float,
         val windKph: Float, val windFromDeg: Float,
-        val sunrise: Float, val sunset: Float, val systemTime: Float?, val liveClock: Boolean, val manualMinutes: Int?,
+        val sunrise: Float, val sunset: Float,
+        val morning: Pair<Float, Float>, val evening: Pair<Float, Float>, val systemTime: Float?, val liveClock: Boolean, val manualMinutes: Int?,
     )
 
     @Volatile private var raw: Raw = read()
@@ -91,11 +116,11 @@ class WeatherSource(
         // Date + hemisphere, as the app does with autoSeason. current_season is never written by
         // 1.2.7.6 (only read), so a value left by an older version would pin the season.
         val season = WeatherMath.seasonFromDate(n.dayOfYear, n.toLocalDate().isLeapYear, r.hemisphere)
+        val light = WeatherMath.light(hour, r.sunrise, r.sunset, r.morning, r.evening)
         return WeatherSnapshot(
             tempC = r.tempC, season = season, windKph = r.windKph, windFromDeg = r.windFromDeg,
             raining = r.raining, snowing = r.snowing, precipMm = r.precipMm, fog = r.fog,
-            daylight = WeatherMath.daylight(hour, r.sunrise, r.sunset),
-            twilight = WeatherMath.twilight(hour, r.sunrise, r.sunset),
+            daylight = light.daylight, twilight = light.twilight, evening = light.evening,
             minuteOfDay = Math.floorMod(Math.round(hour * 60f), 1440),
         )
     }
@@ -135,6 +160,8 @@ class WeatherSource(
             raining = raining, snowing = snowing, precipMm = precipMm, fog = fog,
             windKph = windKph, windFromDeg = windFrom,
             sunrise = float(Keys.SUNRISE, 6f), sunset = float(Keys.SUNSET, 18f),
+            morning = float(Keys.MORNING_START, -1f) to float(Keys.MORNING_END, -1f),
+            evening = float(Keys.EVENING_START, -1f) to float(Keys.EVENING_END, -1f),
             systemTime = if (prefs.contains(Keys.SYSTEM_TIME)) float(Keys.SYSTEM_TIME, Float.NaN).takeIf { it.isFinite() } else null,
             liveClock = bool(Keys.LIVE_COLORS, true),
             manualMinutes = if (prefs.contains(Keys.MANUAL_COLOR)) int(Keys.MANUAL_COLOR, 0) else null,
