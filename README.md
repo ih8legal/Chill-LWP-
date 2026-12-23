@@ -21,7 +21,7 @@ none.
 
 ## When you won't see smoke
 
-The switch is on and intensity is 60 by default. How much smoke there is depends on temperature
+The switch is on and intensity is 100 (full) by default. How much smoke there is depends on temperature
 and time of day, so an empty sky is often correct:
 
 - **Cold (5 °C or below):** smoke all day.
@@ -33,20 +33,20 @@ and time of day, so an empty sky is often correct:
 - **No live temperature** (manual weather, or before the first fetch): it follows the season from
   the date and your hemisphere. Winter behaves like cold, spring and autumn like cool, summer like
   warm (meal-time wisps only).
-- **Night:** the plume is fainter, down to about 45 % of its daytime amount.
+- **Night:** the plume is fainter, about two thirds of its daytime strength, and moonlit blue.
 - **Scenes:** only Mount Fuji (Forest), Mount Fuji (Lake), High Peaks and Jagged Mountains.
 - The switch off, or intensity 0, shows nothing.
 
 ## Requirements
 
 - LSPosed (or a manager) supporting libxposed API 102.
-- Chill Live Wallpaper (`com.chilllive.chillwallpaperproject`). Researched against 1.2.7.6 (not yet run on a device).
+- Chill Live Wallpaper (`com.chilllive.chillwallpaperproject`). Researched against 1.2.7.6 and run on one device (Vector).
   Other versions are resolved again at first start; features that cannot be found switch off with a
   log line.
 
 ## Install
 
-1. Open the latest green run of the `cabin-smoke` branch under Actions
+1. Open the latest green run of the `main` branch under Actions
    (https://github.com/ih8legal/Chill-LWP-/actions) and download the APK artifact.
 2. Install the APK.
 3. Enable **Chill Cabin** in the LSPosed manager. The scope is fixed to the wallpaper app.
@@ -61,7 +61,8 @@ Build (CI does this on every push): `./gradlew :app:testDebugUnitTest :app:assem
 
 ## On-device checklist
 
-Nothing below has been seen running yet; please send the logcat with any report.
+Seen on a device so far: Fuji Forest by day and night, light wind, the Effects row and hot reload.
+The other scenes, rain, strong wind, warm days and battery use are not checked yet.
 
 1. Install the APK, enable **Chill Cabin** in LSPosed (scope is fixed to Chill Live Wallpaper),
    then re-apply the wallpaper or reboot so the module loads. (Force-stopping the app also works
@@ -99,4 +100,5 @@ Nothing below has been seen running yet; please send the logcat with any report.
   `slider listener adder`.
 
 Hot reload is on, so placement and shader tuning is fast: rebuild, install, and the app picks up
-the change without a restart.
+the change without a restart. The old generation retires itself lazily: its pref listener closes on
+its next callback after the new one has removed the old hooks.

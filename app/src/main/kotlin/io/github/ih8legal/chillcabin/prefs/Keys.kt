@@ -31,5 +31,5 @@ object Keys {
 
 object Defaults {
     const val ENABLED = true
-    const val INTENSITY = 60
+    const val INTENSITY = 100
 }

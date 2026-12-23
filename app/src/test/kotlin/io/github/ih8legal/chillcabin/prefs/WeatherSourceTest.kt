@@ -130,9 +130,9 @@ class WeatherSourceTest {
     }
     @Test fun settingsDefaults() {
         val s = Settings({ FakePrefs() })
-        assertTrue(s.enabled); assertEquals(60, s.intensity); assertFalse(s.batterySaver)
+        assertTrue(s.enabled); assertEquals(100, s.intensity); assertFalse(s.batterySaver)
         val none = Settings({ null })
-        assertTrue(none.enabled); assertEquals(60, none.intensity)
+        assertTrue(none.enabled); assertEquals(100, none.intensity)
     }
     @Test fun settingsReadLive() {
         val p = FakePrefs(); val s = Settings({ p })
@@ -151,5 +151,17 @@ class WeatherSourceTest {
         p.edit().putBoolean(Keys.PHONE_BATTERY_SAVER, true).apply(); assertTrue(s.batterySaver)
         ps = false; p.edit().putBoolean(Keys.AUTO_BATTERY_SAVER, true).apply()
         pct = 10; assertTrue(s.batterySaver); pct = 50; assertFalse(s.batterySaver)
+    }
+
+    @Test fun retiredFlagMakesTheListenerUnregisterItself() {
+        val p = FakePrefs()
+        val retired = java.util.concurrent.atomic.AtomicBoolean(false)
+        WeatherSource(p, { july }, retired)
+        assertEquals(1, p.listenerCount)
+        p.edit().putInt(Keys.HEMISPHERE, 1).apply()
+        assertEquals(1, p.listenerCount)
+        retired.set(true)
+        p.edit().putInt(Keys.HEMISPHERE, -1).apply()
+        assertEquals(0, p.listenerCount)
     }
 }

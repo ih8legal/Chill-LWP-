@@ -9,20 +9,32 @@ class TileMathTest {
         it[0] = sx; it[5] = sy; it[10] = 1f; it[15] = 1f; it[12] = tx; it[13] = ty
     }
 
-    @Test fun tileHeightIsBaseToViewportTop() {
-        // Base at clip y = -0.5, 0.5 clip per unit -> 1.5 clip units to the top = 3 model units.
-        assertEquals(3f, TileMath.tileHeight(mvp(1f, 0.5f, 0f, -0.5f)), 1e-5f)
+    @Test fun localYForScreenFractionYUp() {
+        // clip_y = 0.5*y - 0.5: screen fraction 0.25 from the top is clip 0.5 -> y = 2.
+        assertEquals(2f, TileMath.localYForScreenFraction(mvp(1f, 0.5f, 0f, -0.5f), 0.25f), 1e-5f)
     }
 
-    @Test fun tileHeightWithFlippedY() {
-        // y points down: base at clip +0.5, "up" reaches clip -1 after 1.5 clip units.
-        assertEquals(3f, TileMath.tileHeight(mvp(1f, -0.5f, 0f, 0.5f)), 1e-5f)
+    @Test fun localYForScreenFractionYDown() {
+        // clip_y = -0.5*y + 1 (tile top at the screen top): fraction 0.75 is clip -0.5 -> y = 3.
+        assertEquals(3f, TileMath.localYForScreenFraction(mvp(1f, -0.5f, 0f, 1f), 0.75f), 1e-5f)
     }
 
-    @Test fun tileHeightInvalid() {
-        assertTrue(TileMath.tileHeight(mvp(1f, 0f, 0f, 0f)).isNaN())
-        assertTrue(TileMath.tileHeight(mvp(1f, 0.5f, 0f, 1.5f)).isNaN()) // base above the top
-        assertTrue(TileMath.tileHeight(FloatArray(4)).isNaN())
+    @Test fun localYForScreenFractionInvalid() {
+        assertTrue(TileMath.localYForScreenFraction(mvp(1f, 0f, 0f, 0f), 0.5f).isNaN())
+        assertTrue(TileMath.localYForScreenFraction(mvp(1f, Float.NaN, 0f, 0f), 0.5f).isNaN())
+        assertTrue(TileMath.localYForScreenFraction(FloatArray(4), 0.5f).isNaN())
+    }
+
+    @Test fun screenXFraction() {
+        // clip_x = 0.5*x - 1: local x 2 is clip 0 = the middle of the screen; x 3 is 3/4 across.
+        assertEquals(0.5f, TileMath.screenXFraction(mvp(0.5f, -1f, -1f, 0f), 2f), 1e-6f)
+        assertEquals(0.75f, TileMath.screenXFraction(mvp(0.5f, -1f, -1f, 0f), 3f), 1e-6f)
+        assertTrue(TileMath.screenXFraction(FloatArray(16), 1f).isNaN())
+    }
+
+    @Test fun upFollowsM5() {
+        assertEquals(1f, TileMath.up(mvp(1f, 0.5f, 0f, 0f)), 0f)
+        assertEquals(-1f, TileMath.up(mvp(1f, -0.5f, 0f, 0f)), 0f)
     }
 
     @Test fun shiftTranslatesInModelUnits() {

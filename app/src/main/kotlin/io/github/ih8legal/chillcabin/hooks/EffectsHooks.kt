@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -42,6 +44,12 @@ import java.lang.reflect.Proxy
  * Timing: an after-hook on the fragment's view-created method (or create-view if that one did not
  * resolve), so the app has already bound its own rows. The fragment's root is the argument (or the
  * result for create-view).
+ *
+ * Late install: after a module update the DexKit cache key changes, so the targets are resolved
+ * again on a background thread and the hooks can arrive after the Effects screen was already
+ * created (the row then only showed after reopening the app). So once the hooks are in, the window
+ * roots that are already showing are scanned on the main thread ([injectIntoShowing]) and any
+ * Effects screen among them gets the row now. The same duplicate guard applies.
  */
 object EffectsHooks {
     private const val TAG_ROW = "chillcabin_smoke_row"
@@ -108,15 +116,69 @@ object EffectsHooks {
             return emptyList()
         }
         Log.i("effects hooks installed (${handles.size}, on ${if (fromArg) "view-created" else "create-view"})")
+        try {
+            Handler(Looper.getMainLooper()).post {
+                try {
+                    injectIntoShowing(app)
+                } catch (e: Throwable) {
+                    Log.w("late effects row injection failed", e)
+                }
+            }
+        } catch (e: Throwable) {
+            Log.w("late effects row injection not scheduled", e)
+        }
         return handles
+    }
+
+    /**
+     * Main thread. Injects into every window root that already shows the Effects screen (the hooks
+     * went in after its view-created ran). Roots come from WindowManagerGlobal (hidden API, read by
+     * reflection; any failure just means no late injection: the row then appears the next time the
+     * screen is created).
+     */
+    private fun injectIntoShowing(app: Application) {
+        val roots = showingRoots()
+        val res = app.resources
+        val contrailsId = id(res, "toggle_contrails", "id")
+        val titleId = id(res, "toggle_contrails_title", "string")
+        val title = if (titleId != 0) runCatching { res.getString(titleId) }.getOrNull() else null
+        var hits = 0
+        for (root in roots) {
+            if (!root.isAttachedToWindow) continue
+            if (findContrailsRow(root, contrailsId, title) == null) continue
+            hits++
+            try {
+                inject(root, app)
+            } catch (e: Throwable) {
+                Log.w("late effects row injection failed for a window", e)
+            }
+        }
+        Log.i("late effects scan: ${roots.size} window roots, $hits with an Effects screen")
+    }
+
+    @android.annotation.SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun showingRoots(): List<View> {
+        val wmg = Class.forName("android.view.WindowManagerGlobal")
+        val inst = wmg.getMethod("getInstance").invoke(null)
+        try {
+            val f = wmg.getDeclaredField("mViews").apply { isAccessible = true }
+            val lock = runCatching { wmg.getDeclaredField("mLock").apply { isAccessible = true }.get(inst) }.getOrNull()
+            val list = if (lock != null) synchronized(lock) { ArrayList(f.get(inst) as List<*>) } else ArrayList(f.get(inst) as List<*>)
+            return list.filterIsInstance<View>()
+        } catch (e: Throwable) {
+            Log.d("window roots via mViews unavailable (${e.javaClass.simpleName}); trying getViewRootNames")
+        }
+        @Suppress("UNCHECKED_CAST")
+        val names = wmg.getMethod("getViewRootNames").invoke(inst) as Array<String>
+        val get = wmg.getMethod("getRootView", String::class.java)
+        return names.mapNotNull { get.invoke(inst, it) as? View }
     }
 
     private fun id(res: android.content.res.Resources, name: String, type: String) =
         res.getIdentifier(name, type, BuildConfig.TARGET_PACKAGE)
 
     private fun inject(root: View, app: Application) {
-        val ctx = root.context
-        val res = ctx.resources
+        val res = root.context.resources
         val contrailsId = id(res, "toggle_contrails", "id")
         val switchId = id(res, "contrail_switch", "id")
         val titleId = id(res, "toggle_contrails_title", "string")
@@ -128,7 +190,7 @@ object EffectsHooks {
             return
         }
 
-        val real = findContrailsRow(root, contrailsId, if (titleId != 0) ctx.getString(titleId) else null)
+        val real = findContrailsRow(root, contrailsId, if (titleId != 0) res.getString(titleId) else null)
         val parent = real?.parent as? ViewGroup
         if (real == null || parent == null) {
             Log.w("effects row skipped: Contrails row not found in the Effects screen")
@@ -138,6 +200,8 @@ object EffectsHooks {
             if (parent.getChildAt(i).tag == TAG_ROW) return // already injected (same view tree)
         }
 
+        // The row's own (themed) context: the root may be a window's decor view (late injection).
+        val ctx = real.context
         val inflater = LayoutInflater.from(ctx)
         // Throwaway trees: take ready-styled views out of them. Ids are replaced below.
         val effects = inflater.inflate(effectsLayout, null, false)
@@ -205,9 +269,9 @@ object EffectsHooks {
         sw.isChecked = checked
         val showSlider = { on: Boolean ->
             if (sliderOk) {
-            val vis = if (binder.sliderVisible(on)) View.VISIBLE else View.GONE
-            header.visibility = vis
-            slider.visibility = vis
+                val vis = if (binder.sliderVisible(on)) View.VISIBLE else View.GONE
+                header.visibility = vis
+                slider.visibility = vis
             }
         }
         showSlider(checked)

@@ -37,7 +37,28 @@ class SmokeModelTest {
         val dry = p(snap()); val wet = p(snap(rain = true))
         assertTrue(wet.amount < dry.amount); assertTrue(wet.height < dry.height)
     }
-    @Test fun snowThickens() = assertTrue(p(snap(snow = true)).thickness > p(snap()).thickness)
+    @Test fun snowFlagsSnow() {
+        assertEquals(1f, p(snap(snow = true)).snow, 0f)
+        assertEquals(0f, p(snap()).snow, 0f)
+    }
+    @Test fun fogColourByLight() {
+        val day = p(snap(day = 1f)).fogColour; val night = p(snap(day = 0f)).fogColour
+        assertEquals(0.75f, day[0], 0.01f); assertEquals(0.68f, day[1], 0.01f); assertEquals(0.65f, day[2], 0.01f)
+        assertTrue(night.sum() < 1f); assertTrue(night[2] > night[0]) // moonlit sky: dark, cool
+        val dusk = p(snap(day = 0.5f, twi = 1f)).fogColour
+        assertTrue(dusk[0] > dusk[2]) // warm
+    }
+    @Test fun daySmokeDarkerThanDayFog() {
+        val q = p(snap(day = 1f))
+        for (i in 0..2) assertTrue(q.tint[i] < q.fogColour[i])
+    }
+    @Test fun smootherCarriesSnowAndFogColour() {
+        val s = Smoother(1f); val a = p(snap()); val b = p(snap(snow = true, day = 0f))
+        s.step(a, 1f)
+        val mid = s.step(b, 0.5f)
+        assertTrue(mid.snow > 0f && mid.snow < 1f)
+        assertTrue(mid.fogColour[0] < a.fogColour[0] && mid.fogColour[0] > b.fogColour[0])
+    }
     @Test fun windLeansMonotonic() {
         val l = listOf(0f, 10f, 25f, 40f).map { abs(p(snap(wind = it, from = 270f)).lean) }
         for (i in 1 until l.size) assertTrue(l[i] > l[i - 1])
@@ -57,8 +78,8 @@ class SmokeModelTest {
     @Test fun intensityScalesAmount() {
         val w = snap(); val base = SmokeModel.baseAmount(0f, WINTER, 600)
         assertEquals(0f, p(w, 600, 0).amount, 0f)
-        assertEquals(base, p(w, 600, 100).amount, 0.001f)
-        assertEquals(0.6f * base, p(w, 600, 60).amount, 0.001f)
+        assertEquals(SmokeModel.DAY_FACTOR * base, p(w, 600, 100).amount, 0.001f)
+        assertEquals(0.6f * SmokeModel.DAY_FACTOR * base, p(w, 600, 60).amount, 0.001f)
     }
     @Test fun coolEveningHeavier() = assertTrue(SmokeModel.baseAmount(10f, AUTUMN, 19 * 60 + 30) > SmokeModel.baseAmount(10f, AUTUMN, 14 * 60))
     @Test fun minuteWraps() = assertEquals(SmokeModel.baseAmount(10f, AUTUMN, 7 * 60), SmokeModel.baseAmount(10f, AUTUMN, -1440 + 7 * 60), 0f)
@@ -66,6 +87,25 @@ class SmokeModelTest {
     @Test fun nightFainter() {
         val n = p(snap(day = 0f)).amount; val d = p(snap(day = 1f)).amount
         assertTrue(n > 0f && n < d)
+    }
+    @Test fun nightIsAFaintWisp() {
+        // Device v7 (night 0.22 x intensity) was too faint even at full intensity: v8 raises the
+        // night amount ~1.4x (and the moonlit tint), together ~2x the look; the day is tamed to 0.45.
+        val n = p(snap(day = 0f), 600, 100).amount
+        assertEquals(0.30f, n, 0.005f)
+        assertEquals(0.6f * 0.30f, p(snap(day = 0f), 600, 60).amount, 0.005f)
+        assertEquals(0.45f, p(snap(day = 1f), 600, 100).amount, 0.005f)
+    }
+    @Test fun nightTintIsMoonlitNotBlack() {
+        val t = p(snap(day = 0f)).tint
+        assertTrue(t.all { it >= 0.24f })
+        assertTrue("clearly blue, or it reads yellow against the aurora sky", t[2] > t[0] * 1.7f)
+    }
+    @Test fun heightFollowsStoveNotNight() {
+        // the night dimming must not shorten the plume: same height day and night
+        assertEquals(p(snap(day = 1f)).height, p(snap(day = 0f)).height, 1e-6f)
+        assertTrue(p(snap(day = 0f)).height >= 0.3f) // calm, full: rises to ~a third of the sky
+        assertTrue(p(snap(), 600, 20).height < p(snap(), 600, 100).height)
     }
     @Test fun heightCapped() = assertTrue(p(snap()).height <= 0.33f)
     @Test fun paramsEquality() = assertEquals(p(snap()), p(snap()))

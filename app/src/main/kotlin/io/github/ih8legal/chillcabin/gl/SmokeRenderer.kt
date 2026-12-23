@@ -12,10 +12,11 @@ import java.nio.ByteOrder
  *
  * Signatures (consumed by Task 8):
  * - `create(): Boolean` in the context's onSurfaceCreated; false + log on compile/link failure.
- * - `draw(mvp, tileW, tileH, pl, p, timeSec)`: right after the app's 4th layerDraw of the near layer.
+ * - `draw(mvp, tileW, baseY, pl, p, timeSec)`: call right after the app's 4th layerDraw of the near layer.
  *   [mvp] is the 16-float column-major MVP of ONE tile (S x T(tile), read back after layerDraw). The
- *   quad is built in TILE-LOCAL coordinates (origin = tile bottom-left, [tileW] x [tileH] model
- *   units) and that MVP places it, so no tile x/y is passed. Sky height = 2/|mvp[5]|. Call once per
+ *   quad is built in TILE-LOCAL coordinates (x across [tileW]; [baseY] = the chimney base's local y
+ *   from TileMath.localYForScreenFraction) and that MVP places it, so no tile x/y is passed. The plume
+ *   grows toward the top of the screen (local sign(mvp[5])). Sky height = 2/|mvp[5]|. Call once per
  *   tile that should carry a plume. [timeSec] is wrapped internally (period 20 s, seamless).
  *   No allocation; all GL state changed is restored.
  * - `release()` deletes GL objects; `forget()` drops handles without GL calls (after context loss).
@@ -24,11 +25,11 @@ class SmokeRenderer {
     private var program = 0
     private var vbo = 0
     private var attr = -1
-    private var uMvp = -1; private var uRect = -1; private var uBase = -1
-    private var uP = -1; private var uTint = -1; private var uTime = -1
+    private var uMvp = -1; private var uRect = -1; private var uBase = -1; private var uP = -1
+    private var uTint = -1; private var uFog = -1; private var uTime = -1
 
     private val rect = FloatArray(4)
-    private val col = FloatArray(3)
+    private val col = FloatArray(4)
     private val i1 = IntArray(1)
     private val i4 = IntArray(4)
 
@@ -38,27 +39,14 @@ class SmokeRenderer {
         const val NO_SMOKE = 0.003f
     }
 
+    /** Builds the program and the quad. False + log on a compile or link failure. */
     fun create(): Boolean {
-        val vs = compile(GLES20.GL_VERTEX_SHADER, SmokeShader.VERT) ?: return false
-        val fs = compile(GLES20.GL_FRAGMENT_SHADER, SmokeShader.FRAG)
-        if (fs == null) { GLES20.glDeleteShader(vs); return false }
+        val vs = compile(GLES20.GL_VERTEX_SHADER, SmokeShader.VERT, "vertex") ?: return false
         GLES20.glGetIntegerv(GLES20.GL_MAX_VERTEX_ATTRIBS, i1, 0)
         attr = maxOf(i1[0] - 1, 1)
-        val prog = GLES20.glCreateProgram()
-        GLES20.glAttachShader(prog, vs); GLES20.glAttachShader(prog, fs)
-        // Highest attribute index: the app's mountain/tree programs use low ones with VBO-offset pointers.
-        GLES20.glBindAttribLocation(prog, attr, "aPos")
-        GLES20.glLinkProgram(prog)
-        GLES20.glDeleteShader(vs); GLES20.glDeleteShader(fs)
-        GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, i1, 0)
-        if (i1[0] == 0) {
-            Log.w("smoke program link failed: " + GLES20.glGetProgramInfoLog(prog))
-            GLES20.glDeleteProgram(prog); return false
-        }
-        program = prog
-        uMvp = GLES20.glGetUniformLocation(prog, "uMvp"); uRect = GLES20.glGetUniformLocation(prog, "uRect")
-        uBase = GLES20.glGetUniformLocation(prog, "uBase"); uP = GLES20.glGetUniformLocation(prog, "uP")
-        uTint = GLES20.glGetUniformLocation(prog, "uTint"); uTime = GLES20.glGetUniformLocation(prog, "uTime")
+        program = link(vs)
+        GLES20.glDeleteShader(vs)
+        if (program == 0) return false
         val quad = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
         val fb = ByteBuffer.allocateDirect(quad.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         fb.put(quad).position(0)
@@ -70,13 +58,35 @@ class SmokeRenderer {
         return true
     }
 
+    /** Links [vs] with the plume fragment shader and reads its uniform slots. 0 on failure (logged). */
+    private fun link(vs: Int): Int {
+        val fs = compile(GLES20.GL_FRAGMENT_SHADER, SmokeShader.FRAG, "fragment") ?: return 0
+        val prog = GLES20.glCreateProgram()
+        GLES20.glAttachShader(prog, vs); GLES20.glAttachShader(prog, fs)
+        // Highest attribute index: the app's mountain/tree programs use low ones with VBO-offset pointers.
+        GLES20.glBindAttribLocation(prog, attr, "aPos")
+        GLES20.glLinkProgram(prog)
+        GLES20.glDetachShader(prog, vs); GLES20.glDetachShader(prog, fs)
+        GLES20.glDeleteShader(fs)
+        GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, i1, 0)
+        if (i1[0] == 0) {
+            Log.w("smoke program link failed: " + GLES20.glGetProgramInfoLog(prog))
+            GLES20.glDeleteProgram(prog); return 0
+        }
+        uMvp = GLES20.glGetUniformLocation(prog, "uMvp"); uRect = GLES20.glGetUniformLocation(prog, "uRect")
+        uBase = GLES20.glGetUniformLocation(prog, "uBase"); uP = GLES20.glGetUniformLocation(prog, "uP")
+        uTint = GLES20.glGetUniformLocation(prog, "uTint"); uFog = GLES20.glGetUniformLocation(prog, "uFog")
+        uTime = GLES20.glGetUniformLocation(prog, "uTime")
+        return prog
+    }
+
     fun draw(
-        mvp: FloatArray, tileW: Float, tileH: Float,
+        mvp: FloatArray, tileW: Float, baseY: Float,
         pl: Placement, p: SmokeParams, timeSec: Float,
     ) {
         if (program == 0 || p.amount <= NO_SMOKE || mvp.size < 16) return
         val m5 = Math.abs(mvp[5]); if (m5 < 1e-6f) return
-        Uniforms.quadRect(tileW, tileH, 2f / m5, pl, p, rect)
+        Uniforms.quadRect(tileW, baseY, if (mvp[5] < 0f) -1f else 1f, 2f / m5, pl, p, rect)
         Uniforms.baseColumn(tileW, pl, p, rect, col)
         val t = ((timeSec % PERIOD) + PERIOD) % PERIOD
 
@@ -98,9 +108,10 @@ class SmokeRenderer {
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
         GLES20.glUniform4f(uRect, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
-        GLES20.glUniform4f(uBase, col[0], col[1], col[2], 0f)
-        GLES20.glUniform4f(uP, p.amount, p.thickness, p.turbulence.coerceIn(0f, 1f), p.fogBlend)
+        GLES20.glUniform4f(uBase, col[0], col[1], col[2], col[3])
+        GLES20.glUniform4f(uP, p.amount, p.snow, Uniforms.swirl(p.turbulence), p.fogBlend)
         GLES20.glUniform3f(uTint, p.tint[0], p.tint[1], p.tint[2])
+        GLES20.glUniform3f(uFog, p.fogColour[0], p.fogColour[1], p.fogColour[2])
         GLES20.glUniform1f(uTime, t)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
         GLES20.glVertexAttribPointer(attr, 2, GLES20.GL_FLOAT, false, 8, 0)
@@ -127,12 +138,12 @@ class SmokeRenderer {
 
     private fun bound(pname: Int): Int { GLES20.glGetIntegerv(pname, i1, 0); return i1[0] }
 
-    private fun compile(type: Int, src: String): Int? {
+    private fun compile(type: Int, src: String, what: String): Int? {
         val s = GLES20.glCreateShader(type)
         GLES20.glShaderSource(s, src); GLES20.glCompileShader(s)
         GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, i1, 0)
         if (i1[0] == 0) {
-            Log.w("smoke shader compile failed: " + GLES20.glGetShaderInfoLog(s))
+            Log.w("smoke $what shader compile failed: " + GLES20.glGetShaderInfoLog(s))
             GLES20.glDeleteShader(s); return null
         }
         return s

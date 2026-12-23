@@ -6,10 +6,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SmokeRowBinderTest {
-    @Test fun defaultsOnAndSixty() {
+    @Test fun defaultsOnAndFull() {
         val b = SmokeRowBinder(FakePrefs())
         assertTrue(b.initialChecked())
-        assertEquals(60, b.initialIntensity())
+        assertEquals(100, b.initialIntensity())
     }
 
     @Test fun toggleWritesKey() {

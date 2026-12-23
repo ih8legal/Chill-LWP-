@@ -9,23 +9,25 @@ import kotlin.math.abs
  */
 object TileMath {
     /**
-     * Tile height for [io.github.ih8legal.chillcabin.model.Placement.y] (anchors.md 3 fallback; the
-     * real layer height is not passed to any method). Defined as the model-space distance from the
-     * tile's base (local y = 0) up to the top edge of the viewport:
+     * Tile-local y of the point that lands at screen fraction [f] from the TOP (0 = top, 1 = bottom),
+     * for [io.github.ih8legal.chillcabin.model.Placement.y]. The app's projection is
+     * orthoM(0, I, J, 0, …) (vb0.asm 0x021b) so world y grows DOWN the screen and m5 < 0; with an
+     * ortho MVP (w = 1) clip_y = m5·y + m13 and clip_y = 1 − 2f, hence
      *
-     *     tileH = (sign(m5) − m13) / m5
+     *     y = (1 − 2f − m13) / m5
      *
-     * where clip_y(local y) = m5·y + m13. So Placement.y is a fraction of the span from the layer's
-     * base to the top of the screen. NaN when the matrix is degenerate or the base is above the top.
+     * NaN when the matrix is degenerate.
      */
-    fun tileHeight(mvp: FloatArray): Float {
+    fun localYForScreenFraction(mvp: FloatArray, f: Float): Float {
         if (mvp.size < 16) return Float.NaN
         val m5 = mvp[5]
-        if (abs(m5) < 1e-6f || !m5.isFinite()) return Float.NaN
-        val top = if (m5 > 0f) 1f else -1f
-        val h = (top - mvp[13]) / m5
-        return if (h.isFinite() && h > 0f) h else Float.NaN
+        if (!m5.isFinite() || abs(m5) < 1e-9f) return Float.NaN
+        val y = (1f - 2f * f - mvp[13]) / m5
+        return if (y.isFinite()) y else Float.NaN
     }
+
+    /** Tile-local direction (+1 or −1) that moves toward the TOP of the screen: sign(m5); −1 in the app. */
+    fun up(mvp: FloatArray): Float = if (mvp[5] < 0f) -1f else 1f
 
     /** out = src × T(dx, 0, 0): the MVP of the neighbouring tile whose origin is dx further right. In-place safe. */
     fun shift(src: FloatArray, dx: Float, out: FloatArray) {
@@ -43,6 +45,9 @@ object TileMath {
         val x = mvp[0] * localX + mvp[12]
         return if (abs(w) < 1e-9f) Float.NaN else x / w
     }
+
+    /** Screen fraction from the LEFT (0 = left edge, 1 = right edge) of local point (localX, 0). */
+    fun screenXFraction(mvp: FloatArray, localX: Float): Float = (clipX(mvp, localX) + 1f) / 2f
 
     /**
      * Whether a plume rooted at [fracX] of this tile can reach the screen. The margin covers the lean

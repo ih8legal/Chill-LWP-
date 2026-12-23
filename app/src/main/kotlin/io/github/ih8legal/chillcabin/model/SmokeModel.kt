@@ -10,20 +10,26 @@ data class WeatherSnapshot(
     val minuteOfDay: Int = 12 * 60,
 )
 
+/**
+ * [snow] 0..1 widens the column (Uniforms.SNOW_WIDEN) and makes it denser and steadier in the
+ * shader; [fogColour] is the fog/sky colour near the plume top that the top blends into in fog.
+ */
 class SmokeParams(
     val amount: Float, val height: Float, val thickness: Float, val lean: Float,
     val turbulence: Float, val fogBlend: Float, val tint: FloatArray,
+    val snow: Float = 0f, val fogColour: FloatArray = SmokeModel.fogColour(1f, 0f),
 ) {
     override fun equals(other: Any?): Boolean = other is SmokeParams &&
         amount == other.amount && height == other.height && thickness == other.thickness &&
         lean == other.lean && turbulence == other.turbulence && fogBlend == other.fogBlend &&
-        tint.contentEquals(other.tint)
+        tint.contentEquals(other.tint) && snow == other.snow && fogColour.contentEquals(other.fogColour)
 
     override fun hashCode(): Int {
         var h = amount.hashCode()
         h = 31 * h + height.hashCode(); h = 31 * h + thickness.hashCode()
         h = 31 * h + lean.hashCode(); h = 31 * h + turbulence.hashCode()
-        h = 31 * h + fogBlend.hashCode(); return 31 * h + tint.contentHashCode()
+        h = 31 * h + fogBlend.hashCode(); h = 31 * h + tint.contentHashCode()
+        h = 31 * h + snow.hashCode(); return 31 * h + fogColour.contentHashCode()
     }
 }
 
@@ -74,29 +80,54 @@ object SmokeModel {
         }
     }
 
-    private val DAY = floatArrayOf(0.85f, 0.85f, 0.88f)
-    private val TWILIGHT = floatArrayOf(0.95f, 0.70f, 0.50f)
-    private val NIGHT = floatArrayOf(0.25f, 0.28f, 0.38f)
+    /**
+     * Smoke colour (tools/preview/plume_preview.py smoke_colour). Day: a cool mid grey, darker than the
+     * bright fog/sky so it reads as density, not light (v8's 0.85 white vanished into the snow haze).
+     * Twilight: a dusky mauve. Night: moonlit blue-grey.
+     */
+    private val DAY = floatArrayOf(0.60f, 0.61f, 0.64f)
+    private val TWILIGHT = floatArrayOf(0.62f, 0.54f, 0.52f)
+    private val NIGHT = floatArrayOf(0.25f, 0.34f, 0.48f)
+
+    /** Fog/sky near the plume top: warm day haze (device screenshot), moonlit sky, dusk. */
+    private val FOG_DAY = floatArrayOf(0.75f, 0.68f, 0.65f)
+    private val FOG_TWILIGHT = floatArrayOf(0.66f, 0.56f, 0.55f)
+    private val FOG_NIGHT = floatArrayOf(0.15f, 0.22f, 0.29f)
+
+    /** Colour the plume top blends into in fog (uFog), by light: same blend as the smoke tint. */
+    fun fogColour(daylight: Float, twilight: Float): FloatArray {
+        val d = clamp01(daylight); val tw = clamp01(twilight) * 0.6f
+        return FloatArray(3) { lerp(lerp(FOG_NIGHT[it], FOG_DAY[it], d), FOG_TWILIGHT[it], tw) }
+    }
+
+    /**
+     * Amount factor by light, lerped by daylight. Device v7 (night 0.22, day 1.0) was too faint at
+     * night even at full intensity and day 1.0 would draw a solid white pillar; v8 roughly doubles
+     * the night look (this plus the paler tint, measured in tools/preview) and tames the day.
+     */
+    const val NIGHT_FACTOR = 0.30f
+    const val DAY_FACTOR = 0.45f
 
     fun params(w: WeatherSnapshot, minuteOfDay: Int, intensity: Int): SmokeParams {
         val base = baseAmount(w.tempC, w.season, minuteOfDay)
-        // night is faint: amount scales 0.45 (dark) .. 1.0 (day) on top of the tint
-        var amount = base * (intensity.coerceIn(0, 100) / 100f) * lerp(0.45f, 1f, clamp01(w.daylight))
+        val level = base * (intensity.coerceIn(0, 100) / 100f)
+        var amount = level * lerp(NIGHT_FACTOR, DAY_FACTOR, clamp01(w.daylight))
         var thickness = 1f
         var heightMul = 1f
         if (w.raining) { amount *= 0.75f; heightMul *= 0.7f; thickness *= 0.8f } // rain thins and flattens
-        if (w.snowing) { thickness *= 1.3f }                                    // snow air makes it look fuller
+        val snow = if (w.snowing) 1f else 0f // snow air: wider, denser, steadier (Uniforms.SNOW_WIDEN, shader)
         // lean magnitude: 1 - exp(-kph/16): ~0.54 at 16, 0.92 at 40; sign from the direction the wind blows TO
         val kph = maxOf(0f, w.windKph)
         val mag = 1f - Math.exp(-kph / 16.0).toFloat()
         val lean = mag * (-Math.sin(Math.toRadians(w.windFromDeg.toDouble())).toFloat())
-        val height = 0.33f * (0.6f + 0.4f * clamp01(amount)) * heightMul * (1f - 0.3f * mag)
+        // height follows the stove (base x intensity), not the night dimming: rises to ~a third of the sky
+        val height = 0.33f * (0.8f + 0.2f * clamp01(level)) * heightMul * (1f - 0.25f * mag)
         var turbulence = 0.2f + 0.6f * clamp01(kph / 40f) // calm = gentle curl, gale = ragged
         if (w.snowing) turbulence *= 0.5f // snow is steadier
         val d = clamp01(w.daylight); val tw = clamp01(w.twilight) * 0.6f
         val tint = FloatArray(3) { lerp(lerp(NIGHT[it], DAY[it], d), TWILIGHT[it], tw) }
         return SmokeParams(clamp01(amount), minOf(0.33f, height), thickness, lean.coerceIn(-1f, 1f),
-            turbulence, clamp01(w.fog), tint)
+            turbulence, clamp01(w.fog), tint, snow, fogColour(w.daylight, w.twilight))
     }
 }
 
@@ -119,7 +150,8 @@ class Smoother(val seconds: Float) {
         val n = SmokeParams(l(c.amount, target.amount), l(c.height, target.height),
             l(c.thickness, target.thickness), l(c.lean, target.lean),
             l(c.turbulence, target.turbulence), l(c.fogBlend, target.fogBlend),
-            FloatArray(3) { l(c.tint[it], target.tint[it]) })
+            FloatArray(3) { l(c.tint[it], target.tint[it]) },
+            l(c.snow, target.snow), FloatArray(3) { l(c.fogColour[it], target.fogColour[it]) })
         cur = n
         return n
     }
@@ -128,7 +160,9 @@ class Smoother(val seconds: Float) {
         fun n(x: Float, y: Float) = Math.abs(x - y) <= EPS
         return n(a.amount, b.amount) && n(a.height, b.height) && n(a.thickness, b.thickness) &&
             n(a.lean, b.lean) && n(a.turbulence, b.turbulence) && n(a.fogBlend, b.fogBlend) &&
-            n(a.tint[0], b.tint[0]) && n(a.tint[1], b.tint[1]) && n(a.tint[2], b.tint[2])
+            n(a.tint[0], b.tint[0]) && n(a.tint[1], b.tint[1]) && n(a.tint[2], b.tint[2]) &&
+            n(a.snow, b.snow) && n(a.fogColour[0], b.fogColour[0]) && n(a.fogColour[1], b.fogColour[1]) &&
+            n(a.fogColour[2], b.fogColour[2])
     }
 
     private companion object { const val EPS = 1e-4f }

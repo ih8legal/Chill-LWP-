@@ -6,6 +6,7 @@ import android.content.Context
 import io.github.ih8legal.chillcabin.hooks.DexApks
 import io.github.ih8legal.chillcabin.hooks.EffectsHooks
 import io.github.ih8legal.chillcabin.hooks.Once
+import io.github.ih8legal.chillcabin.hooks.SavedState
 import io.github.ih8legal.chillcabin.hooks.SceneHooks
 import io.github.ih8legal.chillcabin.resolve.ResolvedTargets
 import io.github.ih8legal.chillcabin.resolve.Resolver
@@ -18,13 +19,14 @@ import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 
 private const val SAVED_LOADER = "loader"
 private const val SAVED_RENDERERS = "renderers"
 private const val SAVED_SCENES = "scenes"
-private const val SAVED_SHUTDOWN = "shutdown"
+private const val SAVED_RETIRED = "retired"
 private const val SAVED_HANDLES = "handles"
 
 /**
@@ -106,8 +108,9 @@ class ChillCabinModule : XposedModule() {
      */
     override fun onHotReloading(param: HotReloadingParam): Boolean {
         val loader = appLoader
+        Log.i("onHotReloading called: installInProgress=$installInProgress loader=${loader != null} carried=${carried != null} carriedHandles=${carriedHandles.size}")
         if (installInProgress || loader == null) {
-            Log.w("hot reload rejected: installing=$installInProgress loader=${loader != null}")
+            Log.i("hot reload REFUSED: installInProgress=$installInProgress loaderNull=${loader == null}")
             return false
         }
         val renderers = ArrayList<Any>(SceneHooks.liveRenderers())
@@ -117,23 +120,29 @@ class ChillCabinModule : XposedModule() {
             (c[SAVED_RENDERERS] as? List<*>)?.forEach { if (it != null && it !in renderers) renderers += it }
             (c[SAVED_SCENES] as? Map<*, *>)?.forEach { (k, v) -> if (k != null && v is Int) scenes.putIfAbsent(k, v) }
         }
-        val previousShutdown = carried?.get(SAVED_SHUTDOWN) as? Runnable
-        val shutdown = Runnable {
-            try { previousShutdown?.run() } catch (_: Throwable) { }
-            SceneHooks.shutdown()
-        }
-        param.setSavedInstanceState(
-            hashMapOf<String, Any?>(
-                SAVED_LOADER to loader, SAVED_RENDERERS to renderers, SAVED_SCENES to scenes,
-                SAVED_SHUTDOWN to shutdown, SAVED_HANDLES to ArrayList(carriedHandles),
-            ),
+        // JDK AtomicBooleans only: this generation's flag plus any left by an aborted reload.
+        val retired = ArrayList<Any>()
+        (carried?.get(SAVED_RETIRED) as? List<*>)?.forEach { if (it is AtomicBoolean) retired += it }
+        retired += SceneHooks.retired
+        val state = hashMapOf<String, Any?>(
+            SAVED_LOADER to loader, SAVED_RENDERERS to renderers, SAVED_SCENES to scenes,
+            SAVED_RETIRED to retired, SAVED_HANDLES to ArrayList(carriedHandles),
         )
-        Log.i("hot reload accepted: ${renderers.size} renderer(s), ${scenes.size} scene(s) saved")
+        val offender = SavedState.findModuleObject(state, ChillCabinModule::class.java.classLoader!!)
+        if (offender != null) {
+            Log.i("hot reload REFUSED: saved state holds a module object, class=${offender.javaClass.name}")
+            return false
+        }
+        param.setSavedInstanceState(state)
+        Log.i(
+            "hot reload ACCEPTED: saved loader + ${renderers.size} renderer(s), ${scenes.size} scene(s), " +
+                "${retired.size} retired flag(s), ${carriedHandles.size} carried handle(s); no module object in state",
+        )
         return true
     }
 
     /**
-     * In the new code: re-assign globals, remove every old hook (abort if any sticks), then stop
+     * In the new code: re-assign globals, remove every old hook (abort if any sticks), then retire
      * the old generation and install again. On an abort the old generation keeps running and its
      * state is carried, so a later reload is still accepted and finishes the hand-over.
      */
@@ -144,37 +153,40 @@ class ChillCabinModule : XposedModule() {
         val loader = saved?.get(SAVED_LOADER) as? ClassLoader
         if (loader != null) appLoader = loader
         carried = saved
+        Log.i("onHotReloaded: saved state ${if (saved == null) "MISSING" else "keys=${saved.keys}"} loader=${loader != null} appLoaderKept=${appLoader != null}")
         val old = ArrayList<HookHandle>(param.oldHookHandles)
+        val fromParam = old.size
         (saved?.get(SAVED_HANDLES) as? List<*>)?.forEach { if (it is HookHandle) old += it }
+        Log.i("onHotReloaded: ${old.size} old hook handle(s) to remove ($fromParam from the framework, ${old.size - fromParam} carried)")
         val application = runningApplication()
+        Log.i("onHotReloaded: running application=${application?.javaClass?.name}")
         if (loader == null || application == null) {
             carriedHandles = old
             Log.w("hot reload aborted: loader=${loader != null} application=${application != null}; old code keeps running")
             return
         }
         Log.i("hot reload: new code running, removing ${old.size} old hooks")
-        val stuck = old.filter { !unhookQuietly(it) }
+        val stuck = old.filterIndexed { i, h -> !unhookQuietly(i, h) }
         if (stuck.isNotEmpty()) {
             carriedHandles = stuck
-            Log.w("hot reload aborted: ${stuck.size} old hooks could not be removed; old code keeps running")
+            Log.w("hot reload aborted: ${stuck.size} old hooks could not be removed; smoke may stop until the next reload or a force stop")
             return
         }
-        try {
-            (saved?.get(SAVED_SHUTDOWN) as? Runnable)?.run()
-        } catch (t: Throwable) {
-            Log.w("old generation shutdown failed", t)
-        }
-        carried = null
+        val flags = (saved?.get(SAVED_RETIRED) as? List<*>)?.filterIsInstance<AtomicBoolean>().orEmpty()
+        flags.forEach { it.set(true) }
+        Log.i("hot reload: all ${old.size} old hooks removed; retired ${flags.size} old generation flag(s); starting install")
         carriedHandles = emptyList()
+        // `carried` stays until install() has restored it, so a failed install does not lose the scene state
         install(application, loader, saved)
     }
 
-    private fun unhookQuietly(handle: HookHandle): Boolean =
+    private fun unhookQuietly(index: Int, handle: HookHandle): Boolean =
         try {
             handle.unhook()
+            Log.i("old hook #$index unhook ok")
             true
         } catch (t: Throwable) {
-            Log.w("could not remove an old hook", t)
+            Log.w("old hook #$index could not be removed", t)
             false
         }
 
@@ -195,6 +207,7 @@ class ChillCabinModule : XposedModule() {
     private fun install(app: Application, cl: ClassLoader, saved: Map<*, *>?) {
         installInProgress = true
         val origin = if (saved == null) "boot" else "reload"
+        Log.i("install start ($origin)")
         if (saved == null) Log.i("ChillCabin loaded ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         try {
             thread(name = "ChillCabin-install", isDaemon = true) {
@@ -202,11 +215,13 @@ class ChillCabinModule : XposedModule() {
                     val t = targetsOnce.get { resolveTargets(app) }
                     group("smoke") {
                         val handles = SceneHooks.install(this, cl, t, app)
+                        Log.i("smoke group: ${handles.size} hook(s) installed ($origin)")
                         if (handles.isNotEmpty() && saved != null) {
                             SceneHooks.restore(saved[SAVED_RENDERERS] as? List<*>, saved[SAVED_SCENES] as? Map<*, *>)
+                            carried = null
                         }
                     }
-                    group("effects") { EffectsHooks.install(this, cl, t, app) }
+                    group("effects") { Log.i("effects group: ${EffectsHooks.install(this, cl, t, app).size} hook(s) installed ($origin)") }
                     Log.i("install done ($origin)")
                 } catch (e: Throwable) {
                     Log.w("install failed ($origin)", e)
@@ -233,10 +248,12 @@ class ChillCabinModule : XposedModule() {
         // Device-protected storage, so a start before first unlock can still read the cache.
         val cache = ResolverCache(File(app.applicationInfo.deviceProtectedDataDir))
         val key = cache.key(info.longVersionCode, info.lastUpdateTime, BuildConfig.VERSION_CODE, BuildConfig.BUILD_ID)
+        Log.i("resolver cache key=$key")
         cache.load(key)?.let {
-            Log.i("targets from cache for ${info.versionName} (${info.longVersionCode})")
+            Log.i("resolver cache HIT: targets from cache for ${info.versionName} (${info.longVersionCode})")
             return it
         }
+        Log.i("resolver cache MISS: running DexKit")
         val ai = app.applicationInfo
         val paths = DexApks.select(listOf(ai.sourceDir) + (ai.splitSourceDirs?.toList() ?: emptyList()), ::hasDex)
         val started = System.currentTimeMillis()
