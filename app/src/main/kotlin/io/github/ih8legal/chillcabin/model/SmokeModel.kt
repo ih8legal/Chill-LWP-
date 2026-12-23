@@ -109,7 +109,7 @@ object SmokeModel {
     private val FOG_SUNRISE = floatArrayOf(0.92f, 0.84f, 0.84f)
     private val FOG_NIGHT = floatArrayOf(0.15f, 0.22f, 0.29f)
 
-    /** Colour the plume top blends into in fog (uFog), by light: same blend as the smoke tint. */
+    /** Colour the plume top blends into in fog (uFog), by light. Follows [twilight] itself, as the scene does (no [duskWeight]). */
     fun fogColour(daylight: Float, twilight: Float, evening: Boolean = false): FloatArray {
         val d = clamp01(daylight); val tw = clamp01(twilight)
         val dusk = if (evening) FOG_SUNSET else FOG_SUNRISE
