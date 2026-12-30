@@ -58,15 +58,46 @@ class TileMathTest {
         assertEquals(1f, TileMath.clipX(m, 2f), 1e-6f)
     }
 
-    @Test fun visibility() {
-        val m = mvp(0.2f, 0.5f, -1f, -0.5f) // tile of width 10 spans clip -1..1
-        assertTrue(TileMath.tileVisible(m, 10f, 0.5f))
-        val far = FloatArray(16); TileMath.shift(m, 30f, far)
-        assertFalse(TileMath.tileVisible(far, 10f, 0.5f))
-        val left = FloatArray(16); TileMath.shift(m, -30f, left)
-        assertFalse(TileMath.tileVisible(left, 10f, 0.5f))
-        // Chimney just off the right edge stays drawn: the plume can lean back on screen.
-        val edge = FloatArray(16); TileMath.shift(m, 5.5f, edge)
-        assertTrue(TileMath.tileVisible(edge, 10f, 0.5f))
+    /** The app's matrix for a tile at [x] on a screen [i] by [j]: orthoM(0, i, j, 0) x T(x, 0). */
+    private fun tile(x: Float, i: Float, j: Float) = mvp(2f / i, -2f / j, 2f * x / i - 1f, 1f)
+
+    private fun chimneys(x: Float, w: Float, i: Float, j: Float, frac: Float): List<Float> {
+        val m = tile(x, i, j); val out = FloatArray(16)
+        return (TileMath.firstCopy(m, w, frac)..TileMath.lastCopy(m, w, frac)).map {
+            TileMath.shift(m, it * w, out); TileMath.screenXFraction(out, frac * w)
+        }
+    }
+
+    @Test fun oneCopyOnAnUprightPhone() {
+        // Fuji Forest at rest, 1008 x 2244: the hill is 2244 wide and starts at -618.
+        val c = chimneys(-618f, 2244f, 1008f, 2244f, 0.61f)
+        assertEquals(1, c.size); assertEquals(0.745f, c[0], 0.001f)
+    }
+
+    @Test fun sameChimneysWhicheverTileWasDrawnLast() {
+        // Swiped until two tiles show: the app may have drawn either one last.
+        val a = chimneys(-1400f, 2244f, 1008f, 2244f, 0.61f); val b = chimneys(844f, 2244f, 1008f, 2244f, 0.61f)
+        assertEquals(a.size, b.size)
+        for (k in a.indices) assertEquals(a[k], b[k], 1e-3f)
+    }
+
+    @Test fun everyCopyOnAWideScreen() {
+        // Landscape: the hill repeats every 951 on a 2244 wide screen.
+        val c = chimneys(-400f, 951f, 2244f, 1008f, 0.61f)
+        assertEquals(c.sorted(), c)
+        val shown = c.filter { it in 0f..1f }
+        assertEquals(3, shown.size)
+        assertEquals(951f / 2244f, shown[1] - shown[0], 1e-3f)
+    }
+
+    @Test fun aPlumeJustOffScreenIsKeptBecauseItCanLeanBack() {
+        // Chimney 40 px left of the screen.
+        assertTrue(chimneys(-40f - 0.61f * 2244f, 2244f, 1008f, 2244f, 0.61f).any { it in -0.05f..0f })
+    }
+
+    @Test fun noCopiesForABrokenMatrix() {
+        assertTrue(TileMath.firstCopy(FloatArray(16), 10f, 0.5f) > TileMath.lastCopy(FloatArray(16), 10f, 0.5f))
+        val m = tile(0f, 1008f, 2244f)
+        assertTrue(TileMath.firstCopy(m, Float.NaN, 0.5f) > TileMath.lastCopy(m, Float.NaN, 0.5f))
     }
 }

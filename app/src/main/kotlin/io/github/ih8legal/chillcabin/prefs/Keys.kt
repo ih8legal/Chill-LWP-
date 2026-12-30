@@ -13,7 +13,8 @@ object Keys {
     const val IS_SNOWING = "isSnowing"                   // Boolean
     const val WIND_KPH = "wind_kph"                      // String float, live
     const val WIND_DEGREE = "wind_degree"                // String float deg, live
-    const val WIND_MANUAL = "windStrengthKey"            // Int -66..66, manual
+    const val WIND_MANUAL = "windStrengthKey"            // manual: Float 0..1; an Int -66..66 left by 1.2.7.6 counts as |n|/65
+    const val WIND_DIRECTION = "windDirectionKey"        // Int deg, manual; 90 blows to the right, 270 to the left
     const val VISIBILITY = "visibility_normalized_key"   // Int 0..100, 100 = clear
     const val CURRENT_SEASON = "current_season"          // Int 0..3; never written by 1.2.7.6, so not read (season is computed)
     const val HEMISPHERE = "hemisphere"                  // Int, -1 = southern

@@ -5,9 +5,12 @@ package io.github.ih8legal.chillcabin.hooks
  * the module can hook: `layerBind(layer, …)` once per layer and `layerDraw(x, y, loc)` once per tile.
  * One instance per app renderer, used only on that renderer's GL thread.
  *
- * The point is "after the last layerDraw of the nearest layer, before that layer's trees": four
- * tiles for any layer above 0 (layer 0 draws one), so for every tree scene, Fuji Lake included
- * (its nearest layer is 1, which also draws four tiles), it is the 4th draw.
+ * The point is "after the last tile of the nearest layer, before that layer's trees". How to see it
+ * depends on the app version:
+ * - 2.1.2 draws all tiles of a layer in one method and skips the ones off screen, so the number of
+ *   layerDraw calls changes while swiping. [onTiles] is fed after that method.
+ * - 1.2.7.6 has no such method and always calls layerDraw four times for a layer above 0 (once for
+ *   layer 0): [onLayerDraw] counts to the 4th.
  *
  * The nearest layer is the highest layer index bound in the previous frame (a skipped layer is never
  * bound, so this follows the app even if its layer count changes); with no previous frame it is
@@ -20,14 +23,21 @@ class DrawPoint {
     private var expected = 0
     private var seen = 0
     private var firedThisFrame = false
-    private val xs = FloatArray(4)
-    private var count = 0
+    private var armedThisFrame = false
+    private var missedFrames = 0
+    private var firstX = Float.NaN
+    private var secondX = Float.NaN
 
     /** Layer index the plume is drawn after, as of the current frame (-1 if unknown). */
     var nearLayer: Int = -1
         private set
 
+    /** True when the nearest layer has come up in many frames without its tiles: the app draws them some new way. */
+    val lost: Boolean get() = missedFrames >= LOST_AFTER
+
     fun frameStart() {
+        if (armedThisFrame) missedFrames = if (firedThisFrame) 0 else missedFrames + 1
+        armedThisFrame = false
         if (curMax >= 0) prevMax = curMax
         curMax = -1
         armed = false
@@ -48,6 +58,7 @@ class DrawPoint {
         nearLayer = if (prevMax >= 1) prevMax else tableLayers - 1
         if (layer != nearLayer || layer < 0) return
         armed = true
+        armedThisFrame = true
         expected = if (layer > 0) 4 else 1
         seen = 0
     }
@@ -55,19 +66,29 @@ class DrawPoint {
     /** Returns true exactly once per frame: right after the last tile of the nearest layer. */
     fun onLayerDraw(x: Float): Boolean {
         if (!armed) return false
-        xs[seen++] = x
+        when (seen++) { 0 -> firstX = x; 1 -> secondX = x }
         if (seen < expected) return false
         armed = false
         firedThisFrame = true
-        count = seen
+        tileWidth = if (expected > 1) secondX - firstX else Float.NaN
         return true
     }
 
-    /** Tiles recorded at the last firing; their x origins come from [tileX]. */
-    val tileCount: Int get() = count
+    /**
+     * After the app drew all tiles of a layer at once, [w] apart. Returns true exactly once per frame,
+     * for the nearest layer.
+     */
+    fun onTiles(w: Float): Boolean {
+        if (!armed || !w.isFinite() || w <= 0f) return false
+        armed = false
+        firedThisFrame = true
+        tileWidth = w
+        return true
+    }
 
-    fun tileX(k: Int): Float = xs[k]
+    /** Distance between two copies of the nearest layer's tile, as of the last firing; NaN before it. */
+    var tileWidth: Float = Float.NaN
+        private set
 
-    /** Tile width w = x(2nd) − x(1st) (anchors.md 2d); NaN until a 4-tile firing. */
-    val tileWidth: Float get() = if (count >= 2) xs[1] - xs[0] else Float.NaN
+    private companion object { const val LOST_AFTER = 300 }
 }

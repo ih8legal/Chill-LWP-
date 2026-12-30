@@ -103,6 +103,7 @@ object Resolver {
         landscapeSetup = a.landscapeSetup ?: b.landscapeSetup,
         layerBind = a.layerBind ?: b.layerBind,
         layerDraw = a.layerDraw ?: b.layerDraw,
+        layerTiles = a.layerTiles ?: b.layerTiles,
         effectsCreateView = a.effectsCreateView ?: b.effectsCreateView,
         effectsViewCreated = a.effectsViewCreated ?: b.effectsViewCreated,
         switchTint = a.switchTint ?: b.switchTint,
@@ -172,6 +173,16 @@ object Resolver {
                 it.invokes.any { m -> m.declaredClassName == "android.opengl.Matrix" && m.methodName == "translateM" }
         }?.singleOrNull() }
 
+        // Section 2c: the method that draws all tiles of a layer through layerDraw (2.1.2; none in 1.2.7.6).
+        val layerTiles = attempt("layerTiles") { landscape?.methods?.filter {
+            layerDraw != null && it.returnTypeName == "void" &&
+                it.paramTypeNames == listOf("float", "float", "float", "int") &&
+                it.invokes.any { m ->
+                    m.declaredClassName == layerDraw.declaredClassName && m.methodName == layerDraw.methodName &&
+                        m.paramTypeNames == layerDraw.paramTypeNames
+                }
+        }?.singleOrNull() }
+
         // Section 6: Effects fragment.
         val effectsLayout = id("layout", "effects_layout")
         val createView: MethodData? = attempt("effectsCreateView", optional = true) {
@@ -205,6 +216,7 @@ object Resolver {
             landscapeSetup = setup?.toRef(),
             layerBind = layerBind?.toRef(),
             layerDraw = layerDraw?.toRef(),
+            layerTiles = layerTiles?.toRef(),
             effectsCreateView = createView?.toRef(),
             effectsViewCreated = viewCreated?.toRef(),
             switchTint = tint?.toRef(),
