@@ -109,6 +109,22 @@ class WeatherSourceTest {
         }).snapshot()
         assertTrue(lean(m) < -0.5f)
     }
+    @Test fun theOldAppKeepsItsSignedWind() {
+        // 1.2.7.6: one signed number, live kph * cos(deg), and no direction setting.
+        fun old(p: FakePrefs) = WeatherSource(p, { july }, signedWind = true).snapshot()
+        fun oldLive(kph: String, deg: String) = old(FakePrefs().apply {
+            edit().putBoolean(Keys.LIVE_WEATHER, true).putString(Keys.WIND_KPH, kph).putString(Keys.WIND_DEGREE, deg).apply()
+        })
+        val left = old(FakePrefs().apply { edit().putInt(Keys.WIND_MANUAL, -65).putString(Keys.WIND_KPH, "99").apply() })
+        assertEquals(50f, left.windKph, 0.01f); assertEquals(90f, left.windFromDeg, 0.01f)
+        assertTrue(lean(left) < -0.5f)
+        assertTrue(lean(old(FakePrefs().apply { edit().putInt(Keys.WIND_MANUAL, 65).apply() })) > 0.5f)
+        assertTrue(lean(oldLive("20.0", "0.0")) > 0.5f)
+        assertTrue(lean(oldLive("20.0", "180.0")) < -0.5f)
+        assertEquals(0f, lean(oldLive("20.0", "90.0")), 0.01f)
+        assertEquals(10f, oldLive("20.0", "60.0").windKph, 0.01f)
+        assertEquals(0f, old(FakePrefs()).windKph, 0f)
+    }
     @Test fun precipLiveAndManual() {
         val live = FakePrefs().apply { edit().putBoolean(Keys.LIVE_WEATHER, true).putString(Keys.PRECIP_MM, "2.5").apply() }
         assertEquals(2.5f, src(live).snapshot().precipMm, 0.001f)
@@ -201,7 +217,7 @@ class WeatherSourceTest {
     @Test fun retiredFlagMakesTheListenerUnregisterItself() {
         val p = FakePrefs()
         val retired = java.util.concurrent.atomic.AtomicBoolean(false)
-        WeatherSource(p, { july }, retired)
+        WeatherSource(p, { july }, retired = retired)
         assertEquals(1, p.listenerCount)
         p.edit().putInt(Keys.HEMISPHERE, 1).apply()
         assertEquals(1, p.listenerCount)

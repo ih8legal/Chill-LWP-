@@ -151,7 +151,8 @@ object SceneHooks {
             if (created.declaringClass != rc) Log.w("renderer callbacks are not declared on ${t.renderer}; continuing")
         } catch (_: Throwable) { }
 
-        env = Env(app)
+        // Drawing all copies in one call came with 2.1.2, and so did the new wind settings.
+        env = Env(app, signedWind = tiles == null)
         val handles = ArrayList<HookHandle>()
         try {
             handles += module.hook(created).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
@@ -373,7 +374,7 @@ object SceneHooks {
      * first unlock), weather, and the battery-saver inputs, which are binder calls and so refreshed
      * at most every 5 s rather than per frame.
      */
-    private class Env(private val app: Application) {
+    private class Env(private val app: Application, private val signedWind: Boolean) {
         private val prefsName = app.packageName + "_preferences"
         @Volatile private var cachedPrefs: SharedPreferences? = null
         @Volatile private var weatherSource: WeatherSource? = null
@@ -405,7 +406,7 @@ object SceneHooks {
         }
 
         fun weather() = (weatherSource ?: synchronized(this) {
-            weatherSource ?: prefs()?.let { WeatherSource(it, retired = retired, onRetired = { Log.i("old generation sees retired flag: closing its pref listener") }).also { w -> weatherSource = w } }
+            weatherSource ?: prefs()?.let { WeatherSource(it, signedWind = signedWind, retired = retired, onRetired = { Log.i("old generation sees retired flag: closing its pref listener") }).also { w -> weatherSource = w } }
         })?.snapshot()
 
         fun prefScene(): Int = sceneFromPrefs.value()
@@ -444,13 +445,10 @@ object SceneHooks {
             windLogged = true
             val p = prefs() ?: return
             fun s(k: String) = try { p.all[k]?.toString() } catch (_: Exception) { null }
-            val appSign = run {
-                val k = s(Keys.WIND_KPH)?.toFloatOrNull(); val d = s(Keys.WIND_DEGREE)?.toFloatOrNull()
-                if (k != null && d != null) Math.signum(k * Math.cos(Math.toRadians(d.toDouble())).toFloat()) else null
-            }
             Log.d(
                 "wind raw live=${s(Keys.LIVE_WEATHER)} kph=${s(Keys.WIND_KPH)} deg=${s(Keys.WIND_DEGREE)} " +
-                    "manual=${s(Keys.WIND_MANUAL)} | model kph=$kph from=$fromDeg lean=$lean | app kph·cos(deg) sign=$appSign",
+                    "manual=${s(Keys.WIND_MANUAL)} manualDeg=${s(Keys.WIND_DIRECTION)} rules=${if (signedWind) "1.2.7.6" else "2.1.2"} | " +
+                    "model kph=$kph from=$fromDeg lean=$lean",
             )
         }
 
