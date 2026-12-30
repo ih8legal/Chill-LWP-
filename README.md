@@ -2,7 +2,7 @@
 
 An LSPosed module for Chill Live Wallpaper that adds a thin plume of chimney smoke from a hidden
 cabin in the wooded scenes. There is no module UI: the switch and slider appear inside the app's
-own Effects screen. Design: `docs/superpowers/specs/2026-12-19-cabin-smoke-design.md`.
+own Effects screen. In December it also adds a Christmas star and a small nativity. Designs: `docs/superpowers/specs/`.
 
 ## What it does
 
@@ -13,11 +13,27 @@ none.
 - Temperature drives the amount. Cold: thick smoke. Cool: medium, with bumps in the morning and
   evening. Warm: only thin wisps at breakfast, lunch and supper.
 - Wind leans and stretches the plume. Rain thins and shortens it; snow makes it fuller and
-  steadier. Fog and light level tint it.
+  steadier. It takes its colour from the light of the scene: palette, season, haze and weather.
 - With manual weather (no live temperature) it follows the season instead.
 - Battery saver freezes the smoke in place.
 - In the app's Effects screen, after Contrails, there is a **Chimney Smoke** switch and a
   **Smoke intensity** slider (0 to 100).
+
+## Nativity star (December)
+
+In Fuji Forest, High Peaks and Jagged, at night, on the left side of the screen:
+
+- **Dec 1:** a faint star appears. It grows a little every night, to full on Dec 18.
+- **Dec 18:** its light first reaches a small stable with Mary, Joseph and Jesus on the far hill, and
+  grows to full on Dec 24.
+- **Dec 31** is the last night.
+- The app's own small Christmas star (Dec 24 to 27) is hidden while this one shows.
+
+The app reshuffles its hills each time it builds a scene, so the module measures them and puts the
+stable on flat ground on the far hill, or on the next one when nearer hills and trees cover that. The **Nativity Star** switch is below the smoke rows.
+
+Preview without a phone: `python3 tools/preview/nativity_preview.py SCREENSHOT OUT.png` runs the
+module's own shaders and artwork.
 
 ## When you won't see smoke
 
@@ -40,7 +56,7 @@ and time of day, so an empty sky is often correct:
 ## Requirements
 
 - LSPosed (or a manager) supporting libxposed API 102.
-- Chill Live Wallpaper (`com.chilllive.chillwallpaperproject`). Researched against 1.2.7.6 and run on one device (Vector).
+- Chill Live Wallpaper (`com.chilllive.chillwallpaperproject`). Researched against 2.1.2 and 1.2.7.6; 1.2.7.6 was run on one device (Vector).
   Other versions are resolved again at first start; features that cannot be found switch off with a
   log line.
 

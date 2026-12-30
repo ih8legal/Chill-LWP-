@@ -1,6 +1,8 @@
 package io.github.ih8legal.chillcabin.hooks
 
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Pure maths on the tile MVP read back at the draw point (anchors.md 2d: `S × T(tileX, tileY)`,
@@ -50,15 +52,31 @@ object TileMath {
     fun screenXFraction(mvp: FloatArray, localX: Float): Float = (clipX(mvp, localX) + 1f) / 2f
 
     /**
-     * Whether a plume rooted at [fracX] of this tile can reach the screen. The margin covers the lean
-     * (≤ 0.45 × a third of the sky height, see Uniforms) and the column width, with room to spare.
+     * How far from the middle of the screen, in clip units, a plume's root can be and still show: the
+     * margin covers the lean (≤ 0.45 × a third of the sky height, see Uniforms) and the column width.
      */
-    fun tileVisible(mvp: FloatArray, tileW: Float, fracX: Float): Boolean {
-        val cx = clipX(mvp, fracX * tileW)
-        if (!cx.isFinite()) return false
+    private fun reach(mvp: FloatArray, tileW: Float): Float {
         val m5 = abs(mvp[5])
         val lean = if (m5 < 1e-6f) 1f else 0.5f * abs(mvp[0]) / m5
-        val column = 0.15f * abs(mvp[0] * tileW)
-        return abs(cx) <= 1f + lean + column
+        return 1f + lean + 0.15f * abs(mvp[0] * tileW)
     }
+
+    /**
+     * The hill repeats every [tileW]. Counting copies from the tile of [mvp] (0; right is positive): the
+     * first one whose plume, rooted at [fracX] of the tile, can reach the screen. One upright phone screen
+     * has one or two, a wide one several. See [lastCopy]; first > last means none.
+     */
+    fun firstCopy(mvp: FloatArray, tileW: Float, fracX: Float): Int = copy(mvp, tileW, fracX, -1f)
+
+    fun lastCopy(mvp: FloatArray, tileW: Float, fracX: Float): Int = copy(mvp, tileW, fracX, 1f)
+
+    private fun copy(mvp: FloatArray, tileW: Float, fracX: Float, side: Float): Int {
+        val step = mvp[0] * tileW
+        val x = clipX(mvp, fracX * tileW)
+        if (!x.isFinite() || !step.isFinite() || step < 1e-3f) return if (side < 0f) 0 else -1
+        val k = (side * reach(mvp, tileW) - x) / step
+        return (if (side < 0f) ceil(k) else floor(k)).coerceIn(-MAX_COPIES, MAX_COPIES).toInt()
+    }
+
+    private const val MAX_COPIES = 16f
 }

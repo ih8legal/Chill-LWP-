@@ -4,6 +4,7 @@ package io.github.ih8legal.chillcabin.prefs
 object Keys {
     const val ENABLED = "cabinSmokeEnabled"
     const val INTENSITY = "cabinSmokeIntensity"
+    const val NATIVITY_ENABLED = "cabinNativityEnabled"
 
     const val LIVE_WEATHER = "liveWeatherKey"            // Boolean, default false
     const val WEATHER_CODE = "weather_code_int_key"      // Int, weatherapi.com code, default 1003
@@ -13,7 +14,8 @@ object Keys {
     const val IS_SNOWING = "isSnowing"                   // Boolean
     const val WIND_KPH = "wind_kph"                      // String float, live
     const val WIND_DEGREE = "wind_degree"                // String float deg, live
-    const val WIND_MANUAL = "windStrengthKey"            // Int -66..66, manual
+    const val WIND_MANUAL = "windStrengthKey"            // manual: Float 0..1; an Int -66..66 left by 1.2.7.6 counts as |n|/65
+    const val WIND_DIRECTION = "windDirectionKey"        // Int deg, manual; 90 blows to the right, 270 to the left
     const val VISIBILITY = "visibility_normalized_key"   // Int 0..100, 100 = clear
     const val CURRENT_SEASON = "current_season"          // Int 0..3; never written by 1.2.7.6, so not read (season is computed)
     const val HEMISPHERE = "hemisphere"                  // Int, -1 = southern
@@ -27,6 +29,8 @@ object Keys {
     const val LIVE_COLORS = "liveColors"                 // Boolean, true -> wall clock
     const val MANUAL_COLOR = "manualColorKey"            // Int minutes of day
 
+    const val EASTER_EGGS = "easterEggsEnabledKey"       // Boolean, default true; shows the app's own Christmas star
+
     const val BATTERY_SAVER = "batterySaverKey"
     const val PHONE_BATTERY_SAVER = "phoneBatterySaverKey"
     const val AUTO_BATTERY_SAVER = "autoBatterySaverKey"
@@ -36,4 +40,5 @@ object Keys {
 object Defaults {
     const val ENABLED = true
     const val INTENSITY = 100
+    const val NATIVITY_ENABLED = true
 }
