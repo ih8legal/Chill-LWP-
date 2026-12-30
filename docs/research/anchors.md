@@ -70,7 +70,8 @@ otherwise. Names: renderer `rc0`, landscape `il0`, scene state `ta1`.
 - **Wind** (`ta1.E`). `windStrengthKey` is now a Float 0..1 (an Int from an older version counts as
   |n|/65), with a direction in degrees in `windDirectionKey` (Int, default 0). Live mode:
   min(`wind_kph`, 50)/50 and `wind_degree`. The horizontal part is **sin**(degrees), it was cos; measured
-  on the running renderer, 90 moves clouds and rain to the right, 270 to the left.
+  on the running renderer, 90 moves clouds and rain to the right, 270 to the left. The module keeps the
+  old rules (section 5) for versions without `layerTiles`.
 - **Unchanged:** all preference keys the module reads, the twilight windows, the Contrails row and the
   slider that the Effects rows are made of.
 
