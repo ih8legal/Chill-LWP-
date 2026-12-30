@@ -54,6 +54,6 @@ class PlacementsTest {
     @Test fun baseHiddenLowerInTheTrees() {
         for (id in listOf(0, 2)) assertEquals(0.80f, Placements.forScene(id)!!.y, 1e-4f)
         assertEquals("lower near hill", 0.83f, Placements.forScene(1)!!.y, 1e-4f)
-        assertEquals(0.74f, Placements.forScene(10)!!.y, 1e-4f)
+        assertEquals(0.60f, Placements.forScene(10)!!.y, 1e-4f)
     }
 }

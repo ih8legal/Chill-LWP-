@@ -10,6 +10,7 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import android.os.SystemClock
 import io.github.ih8legal.chillcabin.Log
+import io.github.ih8legal.chillcabin.gl.SceneLight
 import io.github.ih8legal.chillcabin.gl.SmokeRenderer
 import io.github.ih8legal.chillcabin.model.Placement
 import io.github.ih8legal.chillcabin.model.Placements
@@ -42,8 +43,9 @@ import java.util.WeakHashMap
  *   not before, because setup returns early without building when the surface size is ≤ 0.
  * - landscape `layerBind(int layer, …)` (before): feed the layer to the DrawPoint (arms on the
  *   nearest layer of a tree scene while the smoke is enabled).
- * - landscape `layerDraw(float x, float y, int mvpLoc)` (after): feed x; on the nearest layer's last
- *   tile read the tile MVP back once and draw the plume on each visible tile, before the trees.
+ * - landscape `layerTiles(float x, float y, float width, int mvpLoc)` (after; 2.1.2), or without it
+ *   `layerDraw(float x, float y, int mvpLoc)` (after; 1.2.7.6): once the nearest layer's tiles are
+ *   drawn, read the tile MVP back once and draw the plume on each visible tile, before the trees.
  *
  * State lives per renderer instance ([states], weak keys), so the home wallpaper, a lock-screen
  * engine and the in-app preview never share GL objects or smoothing. layerBind/layerDraw find their
@@ -68,6 +70,7 @@ object SceneHooks {
         var smoke: SmokeRenderer? = null
         var disabled = false
         val drawPoint = DrawPoint()
+        var light = SceneLight()
         val smoother = Smoother(4f)
         val clock = FrameClock()
         var target: SmokeParams? = null
@@ -80,6 +83,7 @@ object SceneHooks {
         var surfaceW = 0
         var surfaceH = 0
         var loggedFirstDraw = false
+        var loggedLost = false
         val mvp = FloatArray(16)
         val tileMvp = FloatArray(16)
         val i1 = IntArray(1)
@@ -93,6 +97,7 @@ object SceneHooks {
         fun create(): Boolean {
             smoke?.forget()
             smoke = null
+            light = SceneLight()
             val r = SmokeRenderer()
             if (!r.create()) { fail("GL program could not be built", null); return false }
             smoke = r
@@ -134,6 +139,7 @@ object SceneHooks {
         val frame = ref("onDrawFrame", t.onDrawFrame)
         val bind = ref("layerBind", t.layerBind)
         val draw = ref("layerDraw", t.layerDraw)
+        val tiles = ref("layerTiles", t.layerTiles)
         val setup = ref("landscapeSetup", t.landscapeSetup)
         if (created == null || changed == null || frame == null || bind == null || draw == null) {
             Log.w("smoke off: a required renderer or layer method could not be loaded")
@@ -145,7 +151,8 @@ object SceneHooks {
             if (created.declaringClass != rc) Log.w("renderer callbacks are not declared on ${t.renderer}; continuing")
         } catch (_: Throwable) { }
 
-        env = Env(app)
+        // Drawing all copies in one call came with 2.1.2, and so did the new wind settings.
+        env = Env(app, signedWind = tiles == null)
         val handles = ArrayList<HookHandle>()
         try {
             handles += module.hook(created).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
@@ -172,6 +179,10 @@ object SceneHooks {
                 guard("onDrawFrame") {
                     val s = stateFor(chain.thisObject)
                     s.drawPoint.frameStart()
+                    if (s.drawPoint.lost && !s.loggedLost) {
+                        s.loggedLost = true
+                        Log.w("smoke has nowhere to draw: layer ${s.drawPoint.nearLayer} came up without its tiles (tiles hook: ${tiles != null})")
+                    }
                     current.set(s)
                 }
                 try {
@@ -197,13 +208,17 @@ object SceneHooks {
                 guard("layerBind") { onLayerBind(chain.thisObject, (chain.getArg(0) as? Int) ?: -1) }
                 chain.proceed()
             }
-            handles += module.hook(draw).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+            // One of the two: counting single tiles is only right in versions that always draw four.
+            handles += module.hook(tiles ?: draw).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val r = chain.proceed()
                 val s = current.get()
                 if (s != null && !s.disabled) {
                     try {
-                        val x = (chain.getArg(0) as? Float) ?: Float.NaN
-                        if (s.drawPoint.onLayerDraw(x)) drawSmoke(s, (chain.getArg(2) as? Int) ?: -1)
+                        if (tiles != null) {
+                            if (s.drawPoint.onTiles((chain.getArg(2) as? Float) ?: Float.NaN)) drawSmoke(s, (chain.getArg(3) as? Int) ?: -1)
+                        } else {
+                            if (s.drawPoint.onLayerDraw((chain.getArg(0) as? Float) ?: Float.NaN)) drawSmoke(s, (chain.getArg(2) as? Int) ?: -1)
+                        }
                     } catch (e: Throwable) {
                         s.fail("draw failed", e)
                     }
@@ -320,7 +335,7 @@ object SceneHooks {
         if (p.amount <= SmokeRenderer.NO_SMOKE && s.target!!.amount <= SmokeRenderer.NO_SMOKE) return
 
         // MVP readback: once per frame, at the draw point. The mountain program is current and
-        // `loc` was just uploaded with S × T(last tile) (anchors.md 2d).
+        // `loc` was just uploaded with S × T(the last tile drawn) (anchors.md 2d).
         GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, s.i1, 0)
         val prog = s.i1[0]
         if (prog == 0) return
@@ -329,29 +344,28 @@ object SceneHooks {
         val baseY = TileMath.localYForScreenFraction(s.mvp, pl.y)
         if (baseY.isNaN()) return
 
-        val n = dp.tileCount
-        val last = dp.tileX(n - 1)
+        val first = TileMath.firstCopy(s.mvp, w, pl.x)
+        val last = TileMath.lastCopy(s.mvp, w, pl.x)
         if (!s.loggedFirstDraw) {
             s.loggedFirstDraw = true
-            // Chimney screen x (fraction from the left) of every tile copy; the visible one should
+            // Chimney screen x (fraction from the left) of every copy in reach; the visible one should
             // read ~0.72-0.75 at the default scroll.
-            val xs = StringBuilder()
-            for (k in 0 until n) {
-                TileMath.shift(s.mvp, dp.tileX(k) - last, s.tileMvp)
-                if (k > 0) xs.append(',')
-                xs.append(String.format(java.util.Locale.ROOT, "%.3f", TileMath.screenXFraction(s.tileMvp, pl.x * w)))
+            val xs = (first..last).joinToString(",") { k ->
+                TileMath.shift(s.mvp, k * w, s.tileMvp)
+                String.format(java.util.Locale.ROOT, "%.3f", TileMath.screenXFraction(s.tileMvp, pl.x * w))
             }
             Log.d(
                 "first draw renderer=${id(s)} surface=${s.surfaceW}x${s.surfaceH} layer=${dp.nearLayer} " +
-                    "tiles=${dp.tileCount} w=$w plX=${pl.x} chimneyScreenX=[$xs] baseY=$baseY screenY=${pl.y} up=${TileMath.up(s.mvp)} m0=${s.mvp[0]} m5=${s.mvp[5]} m12=${s.mvp[12]} m13=${s.mvp[13]} " +
-                    "amount=${p.amount} frozen=${s.frozen} weather[${e.weatherSummary}]",
+                    "w=$w plX=${pl.x} chimneyScreenX=[$xs] baseY=$baseY screenY=${pl.y} up=${TileMath.up(s.mvp)} m0=${s.mvp[0]} m5=${s.mvp[5]} m12=${s.mvp[12]} m13=${s.mvp[13]} " +
+                    "amount=${p.amount} sceneLight=${s.light.read(prog)} frozen=${s.frozen} weather[${e.weatherSummary}]",
             )
         }
 
         val smoke = s.smoke ?: return
-        for (k in 0 until n) {
-            TileMath.shift(s.mvp, dp.tileX(k) - last, s.tileMvp)
-            if (TileMath.tileVisible(s.tileMvp, w, pl.x)) smoke.draw(s.tileMvp, w, baseY, pl, p, s.clock.timeSec)
+        val light = if (s.light.read(prog)) s.light else null
+        for (k in first..last) {
+            TileMath.shift(s.mvp, k * w, s.tileMvp)
+            smoke.draw(s.tileMvp, w, baseY, pl, p, s.clock.timeSec, light)
         }
     }
 
@@ -360,7 +374,7 @@ object SceneHooks {
      * first unlock), weather, and the battery-saver inputs, which are binder calls and so refreshed
      * at most every 5 s rather than per frame.
      */
-    private class Env(private val app: Application) {
+    private class Env(private val app: Application, private val signedWind: Boolean) {
         private val prefsName = app.packageName + "_preferences"
         @Volatile private var cachedPrefs: SharedPreferences? = null
         @Volatile private var weatherSource: WeatherSource? = null
@@ -392,7 +406,7 @@ object SceneHooks {
         }
 
         fun weather() = (weatherSource ?: synchronized(this) {
-            weatherSource ?: prefs()?.let { WeatherSource(it, retired = retired, onRetired = { Log.i("old generation sees retired flag: closing its pref listener") }).also { w -> weatherSource = w } }
+            weatherSource ?: prefs()?.let { WeatherSource(it, signedWind = signedWind, retired = retired, onRetired = { Log.i("old generation sees retired flag: closing its pref listener") }).also { w -> weatherSource = w } }
         })?.snapshot()
 
         fun prefScene(): Int = sceneFromPrefs.value()
@@ -431,13 +445,10 @@ object SceneHooks {
             windLogged = true
             val p = prefs() ?: return
             fun s(k: String) = try { p.all[k]?.toString() } catch (_: Exception) { null }
-            val appSign = run {
-                val k = s(Keys.WIND_KPH)?.toFloatOrNull(); val d = s(Keys.WIND_DEGREE)?.toFloatOrNull()
-                if (k != null && d != null) Math.signum(k * Math.cos(Math.toRadians(d.toDouble())).toFloat()) else null
-            }
             Log.d(
                 "wind raw live=${s(Keys.LIVE_WEATHER)} kph=${s(Keys.WIND_KPH)} deg=${s(Keys.WIND_DEGREE)} " +
-                    "manual=${s(Keys.WIND_MANUAL)} | model kph=$kph from=$fromDeg lean=$lean | app kph·cos(deg) sign=$appSign",
+                    "manual=${s(Keys.WIND_MANUAL)} manualDeg=${s(Keys.WIND_DIRECTION)} rules=${if (signedWind) "1.2.7.6" else "2.1.2"} | " +
+                    "model kph=$kph from=$fromDeg lean=$lean",
             )
         }
 

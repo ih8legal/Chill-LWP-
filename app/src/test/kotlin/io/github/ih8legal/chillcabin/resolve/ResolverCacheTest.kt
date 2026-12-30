@@ -22,6 +22,7 @@ class ResolverCacheTest {
         landscapeSetup = m("b0", "void", "int", "long"),
         layerBind = m("W", "void", "int", "int", "int", "int"),
         layerDraw = m("Z", "void", "float", "float", "int"),
+        layerTiles = if (optional) m("p", "void", "float", "float", "float", "int") else null,
         effectsCreateView = if (effects) m("C", "android.view.View", "android.view.LayoutInflater", "android.view.ViewGroup") else null,
         effectsViewCreated = if (effects && optional) m("M", "void", "android.view.View") else null,
         switchTint = if (effects && optional) m("k0", "void", "com.google.android.material.materialswitch.MaterialSwitch[]") else null,

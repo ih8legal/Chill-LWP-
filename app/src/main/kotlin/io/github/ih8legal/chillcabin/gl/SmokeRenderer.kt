@@ -17,7 +17,8 @@ import java.nio.ByteOrder
  *   quad is built in TILE-LOCAL coordinates (x across [tileW]; [baseY] = the chimney base's local y
  *   from TileMath.localYForScreenFraction) and that MVP places it, so no tile x/y is passed. The plume
  *   grows toward the top of the screen (local sign(mvp[5])). Sky height = 2/|mvp[5]|. Call once per
- *   tile that should carry a plume. [timeSec] is wrapped internally (period 20 s, seamless).
+ *   tile that should carry a plume. [timeSec] is wrapped internally (period 20 s, seamless). [light]
+ *   colours it from the app's own scene light; null uses the fixed colours in [SmokeParams].
  *   No allocation; all GL state changed is restored.
  * - `release()` deletes GL objects; `forget()` drops handles without GL calls (after context loss).
  */
@@ -27,6 +28,7 @@ class SmokeRenderer {
     private var attr = -1
     private var uMvp = -1; private var uRect = -1; private var uBase = -1; private var uP = -1
     private var uTint = -1; private var uFog = -1; private var uTime = -1
+    private var uSky = -1; private var uHill = -1; private var uSun = -1; private var uAir = -1
 
     private val rect = FloatArray(4)
     private val col = FloatArray(4)
@@ -77,12 +79,14 @@ class SmokeRenderer {
         uBase = GLES20.glGetUniformLocation(prog, "uBase"); uP = GLES20.glGetUniformLocation(prog, "uP")
         uTint = GLES20.glGetUniformLocation(prog, "uTint"); uFog = GLES20.glGetUniformLocation(prog, "uFog")
         uTime = GLES20.glGetUniformLocation(prog, "uTime")
+        uSky = GLES20.glGetUniformLocation(prog, "uSky"); uHill = GLES20.glGetUniformLocation(prog, "uHill")
+        uSun = GLES20.glGetUniformLocation(prog, "uSun"); uAir = GLES20.glGetUniformLocation(prog, "uAir")
         return prog
     }
 
     fun draw(
         mvp: FloatArray, tileW: Float, baseY: Float,
-        pl: Placement, p: SmokeParams, timeSec: Float,
+        pl: Placement, p: SmokeParams, timeSec: Float, light: SceneLight?,
     ) {
         if (program == 0 || p.amount <= NO_SMOKE || mvp.size < 16) return
         val m5 = Math.abs(mvp[5]); if (m5 < 1e-6f) return
@@ -113,6 +117,15 @@ class SmokeRenderer {
         GLES20.glUniform3f(uTint, p.tint[0], p.tint[1], p.tint[2])
         GLES20.glUniform3f(uFog, p.fogColour[0], p.fogColour[1], p.fogColour[2])
         GLES20.glUniform1f(uTime, t)
+        if (light != null) {
+            // The gradient is already bound to that unit by the app; only our sampler is pointed at it.
+            GLES20.glUniform1i(uSky, light.skyUnit)
+            GLES20.glUniform4f(uHill, light.hill[0], light.hill[1], light.hill[2], light.hill[3])
+            GLES20.glUniform4f(uSun, light.sun[0], light.sun[1], light.sun[2], light.sun[3])
+            GLES20.glUniform3f(uAir, light.air[0], light.air[1], light.air[2])
+        } else {
+            GLES20.glUniform4f(uHill, 0f, 0f, 0f, 0f)
+        }
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
         GLES20.glVertexAttribPointer(attr, 2, GLES20.GL_FLOAT, false, 8, 0)
         GLES20.glEnableVertexAttribArray(attr)

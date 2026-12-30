@@ -84,6 +84,8 @@ object WeatherMath {
 class WeatherSource(
     private val prefs: SharedPreferences,
     private val now: () -> LocalDateTime = { LocalDateTime.now() },
+    /** True for app versions before 2.1.2, where the wind was one signed number: see [oldWind]. */
+    private val signedWind: Boolean = false,
     /** Set by a newer module generation after a hot reload: the next callback here closes this source. */
     private val retired: java.util.concurrent.atomic.AtomicBoolean? = null,
     private val onRetired: () -> Unit = {},
@@ -140,21 +142,7 @@ class WeatherSource(
         val vis = (int(Keys.VISIBILITY, 100) ?: 100).coerceIn(0, 100)
         val fog = if (code in FOG) 1f else (100 - vis) / 100f
 
-        // Both modes reduce to the app's signed east-west wind (anchors.md 5) and share one sign
-        // convention: positive -> from 270, negative -> from 90. Which way positive leans on screen
-        // is still to be confirmed on a device (the "wind raw" debug line).
-        val windKph: Float; val windFrom: Float
-        if (live) {
-            val kph = (strFloat(Keys.WIND_KPH) ?: 0f).coerceAtLeast(0f)
-            val deg = strFloat(Keys.WIND_DEGREE) ?: 0f
-            val en = kph * Math.cos(Math.toRadians(deg.toDouble())).toFloat()
-            windKph = abs(en)
-            windFrom = if (en >= 0f) 270f else 90f
-        } else {
-            val w = (int(Keys.WIND_MANUAL, 0) ?: 0).coerceIn(-66, 66)
-            windKph = abs(w) / 65f * 50f
-            windFrom = if (w >= 0) 270f else 90f
-        }
+        val (windKph, windFrom) = if (signedWind) oldWind(live) else wind(live)
         return Raw(
             tempC = if (live) WeatherMath.parseTemp(str(Keys.TEMPERATURE_TEXT)) else null,
             hemisphere = int(Keys.HEMISPHERE, 1) ?: 1,
@@ -168,6 +156,31 @@ class WeatherSource(
             manualMinutes = if (prefs.contains(Keys.MANUAL_COLOR)) int(Keys.MANUAL_COLOR, 0) else null,
         )
     }
+
+    /**
+     * Speed in km/h and the direction it comes from, as the app has it since 2.1.2 (ta1.E): a strength of
+     * 0..1 (live: up to 50 km/h) and a direction in degrees whose sine moves clouds and rain across the
+     * screen, positive to the right. That is where the wind blows TO, so it comes from the opposite side.
+     */
+    private fun wind(live: Boolean): Pair<Float, Float> {
+        val manualTowards = (int(Keys.WIND_DIRECTION, 0) ?: 0).toFloat()
+        val strength = if (live) (strFloat(Keys.WIND_KPH) ?: 0f) / 50f else windStrength()
+        val towards = if (live) strFloat(Keys.WIND_DEGREE) ?: manualTowards else manualTowards
+        return strength.coerceIn(0f, 1f) * 50f to (((towards + 180f) % 360f) + 360f) % 360f
+    }
+
+    /** The same for 1.2.7.6: one signed east-west number, live kph * cos(degrees), manual -66..66. */
+    private fun oldWind(live: Boolean): Pair<Float, Float> {
+        val eastWest = if (live) {
+            (strFloat(Keys.WIND_KPH) ?: 0f).coerceAtLeast(0f) *
+                Math.cos(Math.toRadians((strFloat(Keys.WIND_DEGREE) ?: 0f).toDouble())).toFloat()
+        } else (int(Keys.WIND_MANUAL, 0) ?: 0).coerceIn(-66, 66) / 65f * 50f
+        return abs(eastWest) to if (eastWest >= 0f) 270f else 90f
+    }
+
+    private fun windStrength(): Float =
+        try { prefs.getFloat(Keys.WIND_MANUAL, 0.23f).takeIf { it.isFinite() } ?: 0f }
+        catch (_: ClassCastException) { abs(int(Keys.WIND_MANUAL, 0) ?: 0) / 65f }
 
     private fun bool(k: String, d: Boolean) = try { prefs.getBoolean(k, d) } catch (_: ClassCastException) { d }
     private fun int(k: String, d: Int): Int? = try { prefs.getInt(k, d) } catch (_: ClassCastException) { null }

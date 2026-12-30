@@ -73,6 +73,9 @@ internal fun resolveType(cl: ClassLoader, name: String): Class<*> {
  * - [layerBind] `(int layer, int, int, int) -> void` (anchors 2b); [layerDraw]
  *   `(float x, float y, int mvpLoc) -> void` (anchors 2c). The landscape class is
  *   `landscapeSetup.cls`.
+ * - [layerTiles] `(float x, float y, float width, int mvpLoc) -> void`, OPTIONAL: draws every tile of a
+ *   layer that is on screen through [layerDraw] (2.1.2, anchors 2c). Null in 1.2.7.6, which calls
+ *   [layerDraw] four times instead; the smoke then counts those calls.
  *
  * Effects-screen feature (Task 9): [effectsCreateView] `(LayoutInflater, ViewGroup) -> View`
  * is REQUIRED for it (anchors 6). OPTIONAL: [effectsViewCreated] `(View) -> void` (wire the
@@ -94,6 +97,7 @@ data class ResolvedTargets(
     val landscapeSetup: MethodRef? = null,
     val layerBind: MethodRef? = null,
     val layerDraw: MethodRef? = null,
+    val layerTiles: MethodRef? = null,
     val effectsCreateView: MethodRef? = null,
     val effectsViewCreated: MethodRef? = null,
     val switchTint: MethodRef? = null,
@@ -136,6 +140,7 @@ data class ResolvedTargets(
             .ref("landscapeSetup", landscapeSetup)
             .ref("layerBind", layerBind)
             .ref("layerDraw", layerDraw)
+            .ref("layerTiles", layerTiles)
             .ref("effectsCreateView", effectsCreateView)
             .ref("effectsViewCreated", effectsViewCreated)
             .ref("switchTint", switchTint)
@@ -153,6 +158,7 @@ data class ResolvedTargets(
                 landscapeSetup = ref("landscapeSetup"),
                 layerBind = ref("layerBind"),
                 layerDraw = ref("layerDraw"),
+                layerTiles = ref("layerTiles"),
                 effectsCreateView = ref("effectsCreateView"),
                 effectsViewCreated = ref("effectsViewCreated"),
                 switchTint = ref("switchTint"),

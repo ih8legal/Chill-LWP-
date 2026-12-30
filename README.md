@@ -13,7 +13,7 @@ none.
 - Temperature drives the amount. Cold: thick smoke. Cool: medium, with bumps in the morning and
   evening. Warm: only thin wisps at breakfast, lunch and supper.
 - Wind leans and stretches the plume. Rain thins and shortens it; snow makes it fuller and
-  steadier. Fog and light level tint it.
+  steadier. It takes its colour from the light of the scene: palette, season, haze and weather.
 - With manual weather (no live temperature) it follows the season instead.
 - Battery saver freezes the smoke in place.
 - In the app's Effects screen, after Contrails, there is a **Chimney Smoke** switch and a
@@ -40,7 +40,7 @@ and time of day, so an empty sky is often correct:
 ## Requirements
 
 - LSPosed (or a manager) supporting libxposed API 102.
-- Chill Live Wallpaper (`com.chilllive.chillwallpaperproject`). Researched against 1.2.7.6 and run on one device (Vector).
+- Chill Live Wallpaper (`com.chilllive.chillwallpaperproject`). Researched against 2.1.2 and 1.2.7.6; 1.2.7.6 was run on one device (Vector).
   Other versions are resolved again at first start; features that cannot be found switch off with a
   log line.
 

@@ -73,26 +73,57 @@ class WeatherSourceTest {
         edit().putBoolean(Keys.LIVE_WEATHER, true).putString(Keys.WIND_KPH, kph).putString(Keys.WIND_DEGREE, deg).apply()
     }).snapshot()
 
-    @Test fun liveWindUsesAppEastWestComponent() {
-        // App (anchors.md 5): signed east-west wind = kph * cos(rad(deg)); same sign convention as manual.
-        val n = liveWind("20.0", "0.0"); assertEquals(20f, n.windKph, 0.01f); assertEquals(270f, n.windFromDeg, 0.01f)
-        val s = liveWind("20.0", "180.0"); assertEquals(20f, s.windKph, 0.01f); assertEquals(90f, s.windFromDeg, 0.01f)
-        val e = liveWind("20.0", "90.0"); assertEquals(0f, e.windKph, 0.01f)
-        val w = liveWind("20.0", "270.0"); assertEquals(0f, w.windKph, 0.01f)
-        val d = liveWind("20.0", "60.0"); assertEquals(10f, d.windKph, 0.01f); assertEquals(270f, d.windFromDeg, 0.01f)
+    private fun manualWind(strength: Float, deg: Int) = src(FakePrefs().apply {
+        edit().putFloat(Keys.WIND_MANUAL, strength).putInt(Keys.WIND_DIRECTION, deg).apply()
+    }).snapshot()
+    private fun lean(w: io.github.ih8legal.chillcabin.model.WeatherSnapshot) = SmokeModel.params(w, 600, 60).lean
+
+    @Test fun liveWindLeansWithTheAppsClouds() {
+        // 2.1.2: clouds and rain move by sin(deg), to the right at 90 and to the left at 270.
+        assertEquals(20f, liveWind("20.0", "90.0").windKph, 0.01f)
+        assertTrue(lean(liveWind("20.0", "90.0")) > 0.5f)
+        assertTrue(lean(liveWind("20.0", "270.0")) < -0.5f)
+        assertEquals(0f, lean(liveWind("20.0", "0.0")), 0.01f)
+        assertEquals(0f, lean(liveWind("20.0", "180.0")), 0.01f)
+        assertEquals(lean(liveWind("20.0", "90.0")) / 2f, lean(liveWind("20.0", "30.0")), 0.01f)
+        assertEquals(50f, liveWind("80.0", "90.0").windKph, 0.01f) // the app counts no more than 50 km/h
     }
-    @Test fun liveWindLeanMatchesManualSign() {
-        val lean0 = SmokeModel.params(liveWind("20.0", "0.0"), 600, 60).lean
-        val lean90 = SmokeModel.params(liveWind("20.0", "90.0"), 600, 60).lean
-        val manualPos = SmokeModel.params(src(FakePrefs().apply { edit().putInt(Keys.WIND_MANUAL, 26).apply() }).snapshot(), 600, 60).lean
-        assertTrue("lean0=$lean0", lean0 > 0.5f)
-        assertEquals(0f, lean90, 0.01f)
-        assertEquals(Math.signum(manualPos), Math.signum(lean0), 0f)
+    @Test fun manualWindHasStrengthAndDirection() {
+        assertEquals(25f, manualWind(0.5f, 90).windKph, 0.01f)
+        assertEquals(lean(liveWind("25.0", "90.0")), lean(manualWind(0.5f, 90)), 0.001f)
+        assertEquals(-lean(manualWind(0.5f, 90)), lean(manualWind(0.5f, 270)), 0.001f)
+        assertEquals(0f, lean(manualWind(1f, 0)), 0.01f)
+        // live values are ignored in manual mode
+        val m = src(FakePrefs().apply { edit().putFloat(Keys.WIND_MANUAL, 0f).putString(Keys.WIND_KPH, "99").apply() }).snapshot()
+        assertEquals(0f, m.windKph, 0f)
     }
-    @Test fun windLiveAndManual() {
-        val man = FakePrefs().apply { edit().putInt(Keys.WIND_MANUAL, -65).putString(Keys.WIND_KPH, "99").apply() }
-        val m = src(man).snapshot(); assertEquals(50f, m.windKph, 0.01f)
-        assertEquals(90f, m.windFromDeg, 0.01f)
+    @Test fun manualWindLeftByTheOldAppIsAWholeNumber() {
+        // As in the app: |n| / 65, the direction comes from its own setting.
+        val m = src(FakePrefs().apply { edit().putInt(Keys.WIND_MANUAL, -65).putInt(Keys.WIND_DIRECTION, 90).apply() }).snapshot()
+        assertEquals(50f, m.windKph, 0.01f)
+        assertTrue(lean(m) > 0.5f)
+    }
+    @Test fun liveWindWithoutADirectionUsesTheManualOne() {
+        val m = src(FakePrefs().apply {
+            edit().putBoolean(Keys.LIVE_WEATHER, true).putString(Keys.WIND_KPH, "30").putInt(Keys.WIND_DIRECTION, 270).apply()
+        }).snapshot()
+        assertTrue(lean(m) < -0.5f)
+    }
+    @Test fun theOldAppKeepsItsSignedWind() {
+        // 1.2.7.6: one signed number, live kph * cos(deg), and no direction setting.
+        fun old(p: FakePrefs) = WeatherSource(p, { july }, signedWind = true).snapshot()
+        fun oldLive(kph: String, deg: String) = old(FakePrefs().apply {
+            edit().putBoolean(Keys.LIVE_WEATHER, true).putString(Keys.WIND_KPH, kph).putString(Keys.WIND_DEGREE, deg).apply()
+        })
+        val left = old(FakePrefs().apply { edit().putInt(Keys.WIND_MANUAL, -65).putString(Keys.WIND_KPH, "99").apply() })
+        assertEquals(50f, left.windKph, 0.01f); assertEquals(90f, left.windFromDeg, 0.01f)
+        assertTrue(lean(left) < -0.5f)
+        assertTrue(lean(old(FakePrefs().apply { edit().putInt(Keys.WIND_MANUAL, 65).apply() })) > 0.5f)
+        assertTrue(lean(oldLive("20.0", "0.0")) > 0.5f)
+        assertTrue(lean(oldLive("20.0", "180.0")) < -0.5f)
+        assertEquals(0f, lean(oldLive("20.0", "90.0")), 0.01f)
+        assertEquals(10f, oldLive("20.0", "60.0").windKph, 0.01f)
+        assertEquals(0f, old(FakePrefs()).windKph, 0f)
     }
     @Test fun precipLiveAndManual() {
         val live = FakePrefs().apply { edit().putBoolean(Keys.LIVE_WEATHER, true).putString(Keys.PRECIP_MM, "2.5").apply() }
@@ -186,7 +217,7 @@ class WeatherSourceTest {
     @Test fun retiredFlagMakesTheListenerUnregisterItself() {
         val p = FakePrefs()
         val retired = java.util.concurrent.atomic.AtomicBoolean(false)
-        WeatherSource(p, { july }, retired)
+        WeatherSource(p, { july }, retired = retired)
         assertEquals(1, p.listenerCount)
         p.edit().putInt(Keys.HEMISPHERE, 1).apply()
         assertEquals(1, p.listenerCount)
