@@ -31,6 +31,11 @@ uniform vec4 uBase;
 uniform vec4 uP;
 uniform vec3 uTint;
 uniform vec3 uFog;
+// The app's own light (SceneLight). uHill.w = 0: not available, use uTint and uFog.
+uniform sampler2D uSky;
+uniform vec4 uHill;
+uniform vec4 uSun;
+uniform vec3 uAir;
 // uTime in [0, 20). Seamless wrap: time enters every noise call only as "y - rate * uTime" and that
 // noise is periodic in y with per = 20 * rate cells: rate 0.1 -> per 2, 0.15 -> 3, 0.3 -> 6,
 // 0.6 -> 12. Keep rate * 20 an integer and pass it as `per` if you change a rate. Any x or rotation
@@ -54,13 +59,33 @@ float vnoise(vec2 p, float per) {
   return mix(mix(hash(vec2(x0, y0)), hash(vec2(x1, y0)), f.x),
              mix(hash(vec2(x0, y1)), hash(vec2(x1, y1)), f.x), f.y);
 }
-// Common tail: alpha from density, colour by light, top blended into the fog colour (in fog the
-// top also thins: it dissolves rather than ends). The top taper makes the quad's top edge exactly 0.
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+// Common tail: alpha from density, colour by light, top blended into the haze (in fog the top also
+// thins: it dissolves rather than ends). The top taper makes the quad's top edge exactly 0.
 vec4 finish(float dens, float h, float gain) {
-  float k = uP.w * smoothstep(0.2, 0.85, h);
+  vec3 low = uTint;
+  vec3 air = uFog;
+  float fog = uP.w;
+  if (uHill.w > 0.5) {
+    // The haze as the app's hills fade into it: sky at the horizon, warmed by the sun.
+    vec3 sky = texture2D(uSky, vec2(0.5, 0.96)).rgb * uAir.x;
+    air = mix(sky, mix(sky, uSun.rgb, uSun.w), uAir.y);
+    air = mix(vec3(luma(air)), air, 0.82);
+    // Against bright hills smoke reads as shade: the hills' own colour (near hill towards haze), darker.
+    // Against dark ones it reads as light: the haze, brighter.
+    // Green is the hills' own colour, not light: over spring to autumn hills the smoke stays grey.
+    vec3 shade = mix(uHill.rgb, air, 0.17);
+    float green = clamp((shade.g - max(shade.r, shade.b)) * 8.0, 0.0, 1.0);
+    shade = mix(vec3(luma(shade)), shade, mix(0.95, 0.25, green)) * 0.9;
+    vec3 glow = mix(vec3(luma(air)), air, 0.8) * 1.3 + 0.06;
+    float back = mix(luma(uHill.rgb), luma(air), 0.6);
+    low = mix(glow, shade, smoothstep(0.3, 0.5, back));
+    fog = max(fog, uAir.z);
+  }
+  float k = fog * smoothstep(0.2, 0.85, h);
   float top = 1.0 - smoothstep(0.92, 1.0, h);
   float a = clamp(gain * uP.x * dens * (1.0 - 0.45 * k) * top, 0.0, 1.0);
-  vec3 col = mix(uTint, uFog, k);
+  vec3 col = mix(low, air, k);
   return vec4(col * a, a);
 }
 """

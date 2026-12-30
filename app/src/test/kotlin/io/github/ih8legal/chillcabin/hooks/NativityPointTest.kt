@@ -23,6 +23,32 @@ class NativityPointTest {
         assertEquals(listOf(STAR, NONE, NONE, SCENE, NONE), frame(listOf(0, 1, 2, 3, 4), 2))
         assertEquals("a skipped layer", listOf(STAR, NONE, SCENE, NONE), frame(listOf(0, 2, 3, 4), 2))
     }
+    /** The same frame as 2.1.2 draws it: one call per layer, whatever number of tiles is on screen. */
+    private fun tilesFrame(layers: List<Int>, hill: Int, x: Float = -618f, w: Float = 2244f) = run {
+        p.frameStart()
+        layers.map { l ->
+            val m = p.onLayerBind(l, hill)
+            assertEquals(l > 0, p.onTiles(x, 1000f + 100f * l, w))
+            if (l > 0) p.onTexture(50 + l)
+            m
+        }
+    }
+
+    @Test fun oneCallForAllTilesGivesTheSame() {
+        assertEquals(frame(listOf(0, 1, 2, 3, 4), 2), tilesFrame(listOf(0, 1, 2, 3, 4), 2))
+        for (x in listOf(-618f, -10f, -2200f)) {
+            frame(listOf(0, 1, 2), 1, x = x); val a = p.screenX(1, 0.380f, 1008f, 0.233f)
+            tilesFrame(listOf(0, 1, 2), 1, x = x)
+            assertEquals(a, p.screenX(1, 0.380f, 1008f, 0.233f), 1e-4f)
+        }
+        p.frameStart()
+        assertEquals(2, p.lastFrame.indexOfLast { it.tiles >= 2 })
+        assertEquals(2244f, p.lastFrame[1].width, 0.01f); assertEquals(52, p.lastFrame[2].texture)
+    }
+    @Test fun tilesWithoutAWidthAreNoHill() {
+        p.frameStart(); p.onLayerBind(1, 1)
+        assertFalse(p.onTiles(0f, 0f, 0f)); assertFalse(p.onTiles(0f, 0f, Float.NaN))
+    }
     @Test fun onlyTheStarWhileThereIsNoPlace() {
         assertEquals(listOf(STAR, NONE, NONE), frame(listOf(0, 1, 2), -1))
     }

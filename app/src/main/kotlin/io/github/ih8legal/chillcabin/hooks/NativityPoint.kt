@@ -5,7 +5,7 @@ import kotlin.math.abs
 /**
  * Finds the two draw moments of the nativity inside the renderer's layer loop (anchors.md 2d), from
  * the calls the module hooks: `layerBind(layer, …)` once per layer, before it draws, and
- * `layerDraw(x, y, loc)` once per tile.
+ * `layerTiles(x, y, width, loc)` once per layer (2.1.2) or `layerDraw(x, y, loc)` once per tile (1.2.7.6).
  *
  * - STAR: before layer 0, so the star is in the sky, behind the mountains.
  * - SCENE: before the first layer in front of the hill the nativity stands on, so it is in front of
@@ -73,6 +73,18 @@ class NativityPoint {
         return false
     }
 
+    /**
+     * The same for an app that draws all visible tiles of a layer in one call (2.1.2): the tile at [x],
+     * wrapped to -[w]..0, repeats every [w]. Noted as the older app draws them, from the copy left of it.
+     */
+    fun onTiles(x: Float, y: Float, w: Float): Boolean {
+        if (layer !in 1 until MAX || !(w > 0f)) return false
+        val l = now[layer]
+        if (l.tiles > 0) return false
+        l.x0 = x - w; l.x1 = x; l.y = y; l.tiles = 4
+        return true
+    }
+
     fun onTexture(texture: Int) { if (layer in 1 until MAX) now[layer].texture = texture }
 
     /**
@@ -84,7 +96,7 @@ class NativityPoint {
         val w = l.width
         if (l.tiles < 2 || !(w > 0f) || !(worldW > 0f)) return Float.NaN
         var best = Float.NaN
-        for (k in 0..3) { // the app always draws four tiles in a row
+        for (k in 0..3) { // four in a row cover the screen, with one to spare on the left
             val s = (l.x0 + (k + frac) * w) / worldW
             if (best.isNaN() || abs(s - restX) < abs(best - restX)) best = s
         }

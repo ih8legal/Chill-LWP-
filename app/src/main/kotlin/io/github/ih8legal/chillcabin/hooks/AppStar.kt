@@ -8,15 +8,17 @@ import java.nio.FloatBuffer
 
 /**
  * The app's own Christmas star: a small white star near the top of the screen on the nights of
- * Dec 24 to 27 (1.2.7.6: `gu0`, held by the renderer field `U`, null on other days). It is drawn only
+ * Dec 24 to 27 (1.2.7.6: `gu0` in the renderer field `U`; 2.1.2: `pw0` in `D`; null on other days). It is drawn only
  * while its one boolean is true, which the app sets from the "easter eggs" pref. While our star
  * shows, that boolean is held false so there is one star in the sky.
  *
- * Found by shape, not by name: the renderer field whose class declares no methods of its own, one
- * boolean, two FloatBuffers, a static float array and a SharedPreferences. Not found: both stars show.
+ * Found by shape, not by name: the renderer field whose class declares no methods of its own, or just
+ * one that takes the surface size (2.1.2), one boolean, two FloatBuffers, a static float array and a SharedPreferences. Not found: both stars show.
  */
 object AppStar {
     class Access(val holder: Field, val shown: Field)
+
+    private val SIZE = arrayOf(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
 
     private val lock = Any()
     private var searched: Class<*>? = null
@@ -30,7 +32,7 @@ object AppStar {
             }
             val own = c.declaredFields.filter { !it.isSynthetic }
             val bools = own.filter { it.type == Boolean::class.javaPrimitiveType && !Modifier.isStatic(it.modifiers) }
-            val fits = bools.size == 1 && c.declaredMethods.none { !it.isSynthetic } &&
+            val fits = bools.size == 1 && c.declaredMethods.filter { !it.isSynthetic }.let { m -> m.isEmpty() || (m.size == 1 && m[0].parameterTypes.contentEquals(SIZE)) } &&
                 own.count { it.type == FloatBuffer::class.java } == 2 &&
                 own.any { it.type == FloatArray::class.java && Modifier.isStatic(it.modifiers) } &&
                 own.any { it.type == SharedPreferences::class.java }

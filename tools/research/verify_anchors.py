@@ -135,16 +135,18 @@ check('  layerDraw query across ALL classes', methods(params=['F', 'F', 'I'], re
       invokes=[(GLES, 'glDrawElements', '(I I I I)V'), ('Landroid/opengl/Matrix;', 'translateM', '([F I F F F)V')]),
       required=False)
 if land and layer_bind and layer_draw:
-    callers = [k for k, r in M.items()
-               if any(o == land and n == layer_bind[1] and d == layer_bind[2] for o, n, d in r['invokes'])]
-    check('layer loop: methods invoking layerBind (expect renderer only)', callers)
-    lp = callers[0] if callers else None
-    if lp:
-        check('  layer loop is declared in the renderer', [lp] if lp[0] == renderer else [], required=True)
-        zc = [k for k, r in M.items()
-              if any(o == land and n == layer_draw[1] and d == layer_draw[2] for o, n, d in r['invokes'])]
-        check('  methods invoking layerDraw (expect the same loop only)', zc)
-        check('  layerBind and layerDraw are called from the same method', [lp] if zc == [lp] else [], required=True)
+    def callers(m):
+        return [k for k, r in M.items() if any(o == land and n == m[1] and d == m[2] for o, n, d in r['invokes'])]
+    # 2.1.2: a method of the landscape draws all tiles of a layer. 1.2.7.6 has none: the renderer's loop does.
+    tiles = check('layerTiles (optional; none in 1.2.7.6): in landscape class, (float,float,float,int)void invokes layerDraw',
+                  [k for k in callers(layer_draw) if k[0] == land and k[2] == '(F F F I)V'], required=False)
+    bind_by = callers(layer_bind)
+    check('layer loop: methods invoking layerBind (expect one)', bind_by)
+    if bind_by:
+        lp = bind_by[0]
+        check('  it is declared in the renderer or the landscape', [lp] if lp[0] in (renderer, land) else [], required=True)
+        draws = callers(tiles) if tiles else callers(layer_draw)
+        check('  it also draws the tiles, and nothing else does', [lp] if draws == [lp] else [], required=True)
     lf = [f for f in C[renderer]['fields'] if f[1] == land] if renderer in C else []
     check('renderer field whose TYPE is the landscape class (reflection by type)', lf)
 

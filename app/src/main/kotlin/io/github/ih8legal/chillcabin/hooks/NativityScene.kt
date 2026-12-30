@@ -106,15 +106,20 @@ class NativityScene {
     }
 
     /** After the app drew one tile at [x]; [loc] is where it just uploaded that tile's matrix. */
-    fun layerDraw(x: Float, y: Float, loc: Int) = safely("tile") {
-        if (!point.onLayerDraw(x, y)) return@safely
+    fun layerDraw(x: Float, y: Float, loc: Int) = safely("tile") { if (point.onLayerDraw(x, y)) drawn(loc) }
+
+    /** After the app drew all visible tiles of a layer (2.1.2), [w] apart from [x] on; [loc] as in [layerDraw]. */
+    fun layerTiles(x: Float, y: Float, w: Float, loc: Int) = safely("tiles") { if (point.onTiles(x, y, w)) drawn(loc) }
+
+    /** A hill was just drawn: notes its picture and, once per surface, the size of the screen. */
+    private fun drawn(loc: Int) {
         GLES20.glGetIntegerv(GLES20.GL_TEXTURE_BINDING_2D, i1, 0) // the layer's own picture (anchors.md 2d)
         point.onTexture(i1[0])
-        if (worldW > 0f || loc < 0) return@safely
+        if (worldW > 0f || loc < 0) return
         // S x T(tile) with S = ortho(0, worldW, worldH, 0): m0 = 2 / worldW, m5 = -2 / worldH (anchors.md 2c).
         val prog = IntArray(1); val m = FloatArray(16)
         GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, prog, 0)
-        if (prog[0] == 0) return@safely
+        if (prog[0] == 0) return
         GLES20.glGetUniformfv(prog[0], loc, m, 0)
         if (m[0].isFinite() && m[0] > 1e-9f && m[5].isFinite() && m[5] < -1e-9f) {
             worldW = 2f / m[0]

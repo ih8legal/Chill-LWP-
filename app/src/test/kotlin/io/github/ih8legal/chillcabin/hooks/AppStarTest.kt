@@ -34,6 +34,16 @@ class AppStarTest {
         @JvmField var off = true
         companion object { @JvmField val UV = FloatArray(8) }
     }
+    /** Shaped like the app's pw0 (2.1.2): one method, for the surface size. */
+    class SizedStar {
+        @JvmField var a: FloatBuffer? = null
+        @JvmField var b: FloatBuffer? = null
+        @JvmField val prefs: SharedPreferences? = null
+        @JvmField var shown = true
+        fun k(w: Int, h: Int) = Unit
+        companion object { @JvmField val UV = FloatArray(8) }
+    }
+    class NewRenderer { @JvmField var moon = Moon(); @JvmField var d: SizedStar? = SizedStar(); @JvmField var clouds = Clouds() }
     class Renderer { @JvmField var moon = Moon(); @JvmField var u: Star? = Star(); @JvmField var clouds = Clouds(); @JvmField var n = 3 }
     class Plain { @JvmField var moon = Moon(); @JvmField var clouds = Clouds() }
 
@@ -41,6 +51,9 @@ class AppStarTest {
         val a = AppStar.find(Renderer::class.java)!!
         assertEquals("u", a.holder.name); assertEquals("shown", a.shown.name)
         assertNull(AppStar.find(Plain::class.java))
+    }
+    @Test fun foundWithTheSizeMethodOf212() {
+        assertEquals("d", AppStar.find(NewRenderer::class.java)!!.holder.name)
     }
     @Test fun hidesAndGivesBack() {
         val r = Renderer()

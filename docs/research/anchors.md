@@ -46,6 +46,36 @@ checked both as Equals and as Contains. Number matching counts only
 
 ---
 
+## Changes in 2.1.2 (versionCode 20100201)
+
+Checked with the same tools, and by running the app's own renderer on a desktop with the module hooked
+in (its dex converted to a jar, small stand-ins for the Android classes, Mesa for GLES). All queries
+below are still unique in both versions; the sections that follow describe 1.2.7.6 unless they say
+otherwise. Names: renderer `rc0`, landscape `il0`, scene state `ta1`.
+
+- **Layer loop.** The body moved from the renderer into the landscape (`il0.n`), called once per layer.
+  Tiles are drawn by a new method `layerTiles(float x, float y, float width, int mvpLoc)` (`il0.p`), which
+  calls `layerDraw` only for tiles that are on screen. There is no 4th `layerDraw` any more: an upright
+  phone sees one or two, and the number changes while swiping. Hook `layerTiles` instead. It is also the
+  safer hook: `layerDraw` is 32 code units long, short enough for ART to inline into it.
+- **The matrix read back afterwards** is that of the last *visible* tile. Its x is not known from the
+  calls, but any copy will do, since the hill repeats every `width`.
+- **Position.** Tile widths, `N0` and the near hill's height are computed as before, so the placements
+  hold. Ridges of the farther hills moved by about 1 % of the height.
+- **Light.** The mountain and tree shaders fade into a haze (`u_FogDensity`: about 0.1 clear, 0.13
+  overcast, more in fog, scaled by the new haze slider `haze_intensity_key`) whose colour is the sky
+  gradient at v = 0.96, warmed by `u_SunColor` and `u_SunHazeWeight`. Sunrise and sunset have selectable
+  palettes (`sunrise_palette_key`, `sunset_palette_key`). Fixed smoke colours cannot follow that, so the
+  plume reads those uniforms and samples the gradient (bound to unit 1) at the draw point: `SceneLight`.
+- **Wind** (`ta1.E`). `windStrengthKey` is now a Float 0..1 (an Int from an older version counts as
+  |n|/65), with a direction in degrees in `windDirectionKey` (Int, default 0). Live mode:
+  min(`wind_kph`, 50)/50 and `wind_degree`. The horizontal part is **sin**(degrees), it was cos; measured
+  on the running renderer, 90 moves clouds and rain to the right, 270 to the left.
+- **Unchanged:** all preference keys the module reads, the twilight windows, the Contrails row and the
+  slider that the Effects rows are made of.
+
+---
+
 ## 1. `renderer` (REQUIRED)
 
 **What:** the only class implementing `android.opengl.GLSurfaceView$Renderer`

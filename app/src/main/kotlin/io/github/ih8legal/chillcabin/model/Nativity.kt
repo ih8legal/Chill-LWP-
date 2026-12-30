@@ -69,7 +69,7 @@ object NativitySpots {
 
     // x = (screen x + N0) / J on the reference phone (1008 x 2244, tile = J wide, origin -N0; see Placements).
     private val FUJI_FOREST = NativitySpot(x = 0.380f, starY = 0.292f, restX = 0.233f)
-    private val HIGH_PEAKS = NativitySpot(x = 0.246f, starY = 0.285f, restX = 0.213f)
+    private val HIGH_PEAKS = NativitySpot(x = 0.246f, starY = 0.165f, restX = 0.213f)
     private val JAGGED = NativitySpot(x = 0.198f, starY = 0.292f, restX = 0.218f)
 
     /** Fuji Lake (10) has no far hill (its only tree layer is the near one), so it has no nativity yet. */
